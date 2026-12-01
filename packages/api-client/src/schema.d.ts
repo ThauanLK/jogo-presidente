@@ -132,6 +132,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/saves/{saveId}/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InboxController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/saves/{saveId}/inbox/{messageId}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InboxController_markRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/saves/{saveId}/turns/advance": {
         parameters: {
             query?: never;
@@ -142,6 +174,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["TurnController_advance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/saves/{saveId}/presidency": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PresidencyController_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/saves/{saveId}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PresidencyController_decide"];
         delete?: never;
         options?: never;
         head?: never;
@@ -175,6 +239,37 @@ export interface components {
         CreateSaveDto: {
             name: string;
         };
+        SeasonObjectiveDto: {
+            /** Format: uuid */
+            editionId: string;
+            leagueName: string;
+            season: number;
+            targetPosition: number;
+            position: number | null;
+            /** @enum {string} */
+            status: "pending" | "in-progress" | "achieved" | "missed";
+            availableTargets: number[];
+        };
+        DecisionSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            revision: number;
+            /** Format: date */
+            gameDate: string;
+            title: string;
+            message: string;
+            cashChangeCents: string;
+            reserveChangeCents: string;
+            footballChangeCents: string;
+            operationsChangeCents: string;
+            fanChange: number;
+            boardChange: number;
+            /** @enum {string} */
+            action?: "budget" | "reserve" | "coach" | "objective" | "event";
+            salaryBudgetChangeCents?: string;
+            reserveBudgetChangeCents?: string;
+            debtChangeCents?: string;
+        };
         NextItemDto: {
             title: string;
             /** Format: date */
@@ -199,6 +294,16 @@ export interface components {
             away: components["schemas"]["LeagueClubDto"];
             score: components["schemas"]["ScoreDto"] | null;
         };
+        RoundReactionDto: {
+            fanChange: number;
+            boardChange: number;
+            seasonGoalReached: boolean | null;
+        };
+        ReserveDepositDto: {
+            objective: string;
+            amountCents: string;
+            deposited: boolean;
+        };
         TurnSummaryDto: {
             /** Format: date */
             previousDate: string;
@@ -214,6 +319,8 @@ export interface components {
             gateCents: string;
             /** @description Saldo após o fechamento do dia, em centavos. */
             cashCents: string;
+            reaction?: components["schemas"]["RoundReactionDto"];
+            reserveDeposit?: components["schemas"]["ReserveDepositDto"];
         };
         DashboardDto: {
             /** Format: uuid */
@@ -233,7 +340,18 @@ export interface components {
              * @example 80000000
              */
             footballBudgetCents: string;
+            /** @description Saldo da reserva em centavos. */
+            reserveCents: string;
+            /** @description Saldo da dívida orçamentária em centavos. */
+            debtCents: string;
+            /** @description Orçamento operacional disponível em centavos. */
+            operationsBudgetCents: string;
             fanSupport: number;
+            boardConfidence: number;
+            pendingDecisions: number;
+            unreadMessages: number;
+            objective: components["schemas"]["SeasonObjectiveDto"] | null;
+            lastDecision: components["schemas"]["DecisionSummaryDto"] | null;
             nextItem: components["schemas"]["NextItemDto"] | null;
             lastTurn: components["schemas"]["TurnSummaryDto"] | null;
         };
@@ -265,10 +383,131 @@ export interface components {
             /** @enum {string} */
             valueKind?: "money" | "date" | "score" | "text";
         };
+        EventOptionDto: {
+            id: string;
+            label: string;
+            costCents: string;
+            fanChange: number;
+            boardChange: number;
+        };
+        MessageDecisionDto: {
+            answer: string | null;
+            options: components["schemas"]["EventOptionDto"][];
+        };
+        InboxMessageDto: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            message: string;
+            /** Format: date */
+            gameDate: string;
+            /** @enum {string} */
+            category: "board" | "supporters" | "press" | "financial" | "injuries" | "hiring" | "academy" | "sponsors";
+            priority: number;
+            /** Format: date-time */
+            readAt: string | null;
+            decision: components["schemas"]["MessageDecisionDto"] | null;
+        };
+        InboxDto: {
+            revision: number;
+            unreadCount: number;
+            page: number;
+            pageCount: number;
+            messages: components["schemas"]["InboxMessageDto"][];
+        };
+        ReadMessageDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            readAt: string;
+        };
         AdvanceTurnDto: {
             /** Format: date */
             expectedDate: string;
             expectedRevision: number;
+        };
+        PresidencyBalancesDto: {
+            cashCents: string;
+            reserveCents: string;
+            debtCents: string;
+            footballBudgetCents: string;
+            operationsBudgetCents: string;
+        };
+        CoachDto: {
+            name: string;
+            skill: number;
+            weeklyWageCents: string;
+        };
+        CoachCandidateDto: {
+            name: string;
+            skill: number;
+            weeklyWageCents: string;
+            id: string;
+            feeCents: string;
+            fanChange: number;
+            boardChange: number;
+        };
+        EventDecisionDto: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            message: string;
+            /** Format: date */
+            gameDate: string;
+            answer: string | null;
+            options: components["schemas"]["EventOptionDto"][];
+        };
+        BudgetAllocationDto: {
+            /** @enum {string} */
+            category: "football" | "operations" | "salaries" | "reserve";
+            percentage: number;
+            allocatedCents: string;
+            committedCents: string;
+        };
+        BudgetPlanDto: {
+            totalCents: string;
+            allocations: components["schemas"]["BudgetAllocationDto"][];
+            unallocatedCents: string;
+            salariesPaidCents: string;
+        };
+        ReservePlanDto: {
+            objective: string;
+            fixedCents: string | null;
+            percentage: number | null;
+            monthlyCents: string;
+            /** Format: date */
+            nextDeposit: string | null;
+        };
+        PresidencyDto: {
+            revision: number;
+            balances: components["schemas"]["PresidencyBalancesDto"];
+            coach: components["schemas"]["CoachDto"] | null;
+            candidates: components["schemas"]["CoachCandidateDto"][];
+            objective: components["schemas"]["SeasonObjectiveDto"] | null;
+            events: components["schemas"]["EventDecisionDto"][];
+            history: components["schemas"]["DecisionSummaryDto"][];
+            budget: components["schemas"]["BudgetPlanDto"];
+            reserve: components["schemas"]["ReservePlanDto"] | null;
+        };
+        BudgetPercentagesDto: {
+            football: number;
+            operations: number;
+            salaries: number;
+            reserve: number;
+        };
+        PresidentialCommandDto: {
+            expectedRevision: number;
+            /** @enum {string} */
+            action: "budget" | "reserve" | "coach" | "objective" | "event";
+            choice: string;
+            /** @description Valor em centavos para a reserva de valor fixo ou o resgate. */
+            amountCents?: string;
+            allocations?: components["schemas"]["BudgetPercentagesDto"];
+            percentage?: number;
+            /** @description Objetivo da reserva ou finalidade do resgate. */
+            purpose?: string;
+            /** Format: uuid */
+            eventId?: string;
         };
     };
     responses: never;
@@ -465,6 +704,52 @@ export interface operations {
             };
         };
     };
+    InboxController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                category?: "board" | "supporters" | "press" | "financial" | "injuries" | "hiring" | "academy" | "sponsors";
+            };
+            header?: never;
+            path: {
+                saveId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxDto"];
+                };
+            };
+        };
+    };
+    InboxController_markRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                saveId: string;
+                messageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadMessageDto"];
+                };
+            };
+        };
+    };
     TurnController_advance: {
         parameters: {
             query?: never;
@@ -492,6 +777,68 @@ export interface operations {
             };
             /** @description O jogo foi atualizado ou a chave já foi usada com outros dados. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PresidencyController_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                saveId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresidencyDto"];
+                };
+            };
+        };
+    };
+    PresidencyController_decide: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                saveId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresidentialCommandDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionSummaryDto"];
+                };
+            };
+            /** @description A revisão, a chave ou o estado do evento mudou. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A decisão não pode ser aplicada ao estado atual do clube. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

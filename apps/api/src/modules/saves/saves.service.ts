@@ -5,6 +5,8 @@ import { currentDate, dateKey, managedClub, SaveAccess, SaveRecord, summaryInclu
 import { CalendarService } from '../calendar/calendar.module';
 import { CompetitionsService } from '../competitions/competitions.module';
 import { FinanceService } from '../finance/application/finance.service';
+import { savedDecision } from '../presidency/presidency.dto';
+import { StakeholdersService } from '../stakeholders/stakeholders.module';
 import { savedTurn } from '../turn/turn.dto';
 import { createInitialScenario } from './initial-scenario';
 import { DashboardDto, SaveSummaryDto } from './saves.dto';
@@ -27,6 +29,7 @@ export class SavesService {
     private readonly finance: FinanceService,
     private readonly calendar: CalendarService,
     private readonly competitions: CompetitionsService,
+    private readonly stakeholders: StakeholdersService,
   ) {}
 
   async list(ownerId: string): Promise<SaveSummaryDto[]> {
@@ -48,18 +51,26 @@ export class SavesService {
     return this.db.$transaction(async (tx) => {
       const save = await this.access.get(ownerId, saveId, tx);
       const clubId = managedClub(save).id;
-      const [balances, fans, nextItem, lastTurn] = await Promise.all([
+      const [balances, ratings, nextItem, lastTurn, lastDecision, pendingDecisions, objective, unreadMessages] = await Promise.all([
         this.finance.dashboard(tx, saveId, clubId),
-        tx.stakeholderStanding.findUnique({ where: { saveId_clubId_group: { saveId, clubId, group: 'Torcida' } } }),
+        this.stakeholders.ratings(tx, saveId, clubId),
         this.calendar.nextItem(tx, saveId, clubId, currentDate(save)),
         tx.turnAdvance.findFirst({ where: { saveId }, orderBy: { gameDate: 'desc' } }),
+        tx.presidentialDecision.findFirst({ where: { saveId }, orderBy: { revision: 'desc' } }),
+        tx.eventDecision.count({ where: { saveId, answer: null } }),
+        this.competitions.seasonObjective(tx, saveId, clubId),
+        tx.gameEvent.count({ where: { saveId, readAt: null } }),
       ]);
       return {
         ...toSummary(save),
         ...balances,
-        fanSupport: fans?.rating ?? 0,
+        ...ratings,
         nextItem,
         lastTurn: lastTurn ? savedTurn(lastTurn.summary) : null,
+        lastDecision: lastDecision ? savedDecision(lastDecision.summary, lastDecision.fingerprint) : null,
+        pendingDecisions,
+        unreadMessages,
+        objective,
       };
     }, { isolationLevel: 'RepeatableRead' });
   }

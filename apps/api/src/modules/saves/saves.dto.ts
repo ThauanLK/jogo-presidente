@@ -2,6 +2,7 @@ import type { CreateSave, Dashboard, OverviewItem, SaveSummary } from '@jogo/api
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsString, Length } from 'class-validator';
+import { DecisionSummaryDto, SeasonObjectiveDto } from '../presidency/presidency.dto';
 import { TurnSummaryDto } from '../turn/turn.dto';
 
 export class CreateSaveDto implements CreateSave {
@@ -44,8 +45,30 @@ export class DashboardDto extends SaveSummaryDto implements Dashboard {
   @ApiProperty({ example: '80000000', description: 'Orçamento de futebol disponível em centavos.' })
   footballBudgetCents!: string;
 
+  @ApiProperty({ description: 'Saldo da reserva em centavos.' })
+  reserveCents!: string;
+
+  @ApiProperty({ description: 'Saldo da dívida orçamentária em centavos.' })
+  debtCents!: string;
+
+  @ApiProperty({ description: 'Orçamento operacional disponível em centavos.' })
+  operationsBudgetCents!: string;
+
   @ApiProperty({ minimum: 0, maximum: 100 })
   fanSupport!: number;
+
+  @ApiProperty({ minimum: 0, maximum: 100 })
+  boardConfidence!: number;
+
+  @ApiProperty() pendingDecisions!: number;
+
+  @ApiProperty() unreadMessages!: number;
+
+  @ApiProperty({ type: SeasonObjectiveDto, nullable: true })
+  objective!: SeasonObjectiveDto | null;
+
+  @ApiProperty({ type: DecisionSummaryDto, nullable: true })
+  lastDecision!: DecisionSummaryDto | null;
 
   @ApiProperty({ type: NextItemDto, nullable: true })
   nextItem!: NextItemDto | null;

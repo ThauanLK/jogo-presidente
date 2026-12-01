@@ -7,6 +7,5 @@ export const areas = [
   { slug: 'instalacoes', title: 'Instalações', empty: 'Nenhuma instalação cadastrada.' },
   { slug: 'competicoes', title: 'Competições', empty: 'Nenhuma competição inscrita.' },
   { slug: 'bastidores', title: 'Bastidores', empty: 'Nenhum relacionamento registrado.' },
-  { slug: 'eventos', title: 'Eventos', empty: 'Nenhum comunicado recebido.' },
-  { slug: 'calendario', title: 'Calendário', empty: 'Nenhum compromisso no calendário.' },
+  { slug: 'calendario', title: 'Calendário', empty: 'Nenhum jogo do time principal no calendário.' },
 ] as const satisfies readonly { slug: OverviewArea; title: string; empty: string }[];

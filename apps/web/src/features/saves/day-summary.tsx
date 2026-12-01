@@ -2,6 +2,7 @@ import type { TurnSummary } from '@jogo/api-client';
 import Link from 'next/link';
 import { gameDate, money } from '@/lib/format';
 import { MatchList } from './league-table';
+import { points } from './decision-impact';
 
 export function DaySummary({ day, saveId }: { day: TurnSummary; saveId: string }) {
   const hasMovement = day.payrollCents !== '0' || day.gateCents !== '0';
@@ -30,7 +31,21 @@ export function DaySummary({ day, saveId }: { day: TurnSummary; saveId: string }
           <div><dt>Caixa ao fim do dia</dt><dd>{money(day.cashCents)}</dd></div>
         </dl>
       )}
-      {!day.commitments.length && !day.matches.length && <p className="muted">Nenhum compromisso ou partida neste dia.</p>}
+      {day.reaction && (
+        <div className="grid gap-2">
+          <dl className="day-finances">
+            <div><dt>Torcida</dt><dd>{points(day.reaction.fanChange)} pts</dd></div>
+            <div><dt>Conselho</dt><dd>{points(day.reaction.boardChange)} pts</dd></div>
+          </dl>
+          {day.reaction.seasonGoalReached !== null && (
+            <p>{day.reaction.seasonGoalReached ? 'O clube cumpriu a meta da temporada.' : 'O clube terminou fora da meta da temporada.'}</p>
+          )}
+        </div>
+      )}
+      {day.reserveDeposit && <p>{day.reserveDeposit.deposited ?
+        `Depósito de ${money(day.reserveDeposit.amountCents)} na reserva para ${day.reserveDeposit.objective}.` :
+        `Depósito para ${day.reserveDeposit.objective} adiado por falta de saldo no caixa.`}</p>}
+      {!day.commitments.length && !day.matches.length && !day.reserveDeposit && <p className="muted">Nenhum compromisso ou partida neste dia.</p>}
     </section>
   );
 }

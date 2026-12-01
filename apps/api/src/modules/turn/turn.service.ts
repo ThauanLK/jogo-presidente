@@ -10,6 +10,7 @@ import { addDays } from '../competitions/league';
 import { EventsService } from '../events/events.module';
 import { FacilitiesService } from '../facilities/facilities.module';
 import { FinanceService } from '../finance/application/finance.service';
+import { StakeholdersService } from '../stakeholders/stakeholders.module';
 import { savedTurn, type AdvanceTurnDto, type TurnSummaryDto } from './turn.dto';
 
 @Injectable()
@@ -23,6 +24,7 @@ export class TurnService {
     private readonly events: EventsService,
     private readonly facilities: FacilitiesService,
     private readonly finance: FinanceService,
+    private readonly stakeholders: StakeholdersService,
   ) {}
 
   advance(ownerId: string, saveId: string, requestId: string, command: AdvanceTurnDto): Promise<TurnSummaryDto> {
@@ -36,16 +38,20 @@ export class TurnService {
         }
         return savedTurn(prior.summary);
       }
+      if (await tx.presidentialDecision.findUnique({ where: { saveId_requestId: { saveId, requestId } }, select: { requestId: true } })) {
+        throw apiError(409, 'TURN_KEY_REUSED', 'Essa chave já foi usada em uma decisão presidencial.');
+      }
 
       const previousDate = currentDate(save);
       if (dateKey(previousDate) !== command.expectedDate || save.revision !== command.expectedRevision) {
-        throw apiError(409, 'STALE_TURN', 'A data deste jogo mudou. Atualize o jogo antes de avançar.');
+        throw apiError(409, 'STALE_TURN', 'O estado deste jogo mudou. Atualize o jogo antes de avançar.');
       }
 
       const gameDate = addDays(previousDate, 1);
       const clubId = managedClub(save).id;
+      const reserveDeposit = await this.finance.processReserveDeposit(tx, saveId, clubId, gameDate);
       const { strengths, weeklyPayrollCents } = await this.club.turnInputs(tx, saveId, clubId);
-      const { matches, position } = await this.competitions.playDay(tx, save, clubId, gameDate, strengths);
+      const { matches, position, targetPosition, seasonFinished } = await this.competitions.playDay(tx, save, clubId, gameDate, strengths);
       const commitments = await this.calendar.completeDay(tx, saveId, gameDate);
       const finances = matches.length ? await this.matchdayFinances(tx, saveId, clubId, gameDate, matches, weeklyPayrollCents) :
         { payrollCents: '0', gateCents: '0' };
@@ -54,7 +60,19 @@ export class TurnService {
       const summary: TurnSummaryDto = {
         previousDate: dateKey(previousDate), currentDate: dateKey(gameDate), revision, matches, commitments, position,
         ...finances, cashCents: balances.cashCents,
+        ...(reserveDeposit ? { reserveDeposit } : {}),
       };
+      const clubMatch = matches.find(({ home, away }) => home.id === clubId || away.id === clubId);
+      if ((clubMatch?.score || seasonFinished) && position !== null && targetPosition !== null) {
+        const margin = clubMatch?.score ?
+          (clubMatch.score.homeGoals - clubMatch.score.awayGoals) * (clubMatch.home.id === clubId ? 1 : -1) : 0;
+        const meetsGoal = position <= targetPosition;
+        const boardChange = (meetsGoal ? 1 : -1) * (seasonFinished ? 4 : 1);
+        summary.reaction = {
+          ...await this.stakeholders.react(tx, saveId, clubId, Math.sign(margin) * 3, boardChange),
+          seasonGoalReached: seasonFinished ? meetsGoal : null,
+        };
+      }
 
       await this.events.recordDay(tx, saveId, gameDate, this.dayNotes(summary));
       await tx.gameClock.update({ where: { saveId }, data: { currentDate: gameDate } });
@@ -84,8 +102,17 @@ export class TurnService {
     });
   }
 
-  private dayNotes({ commitments, matches, gateCents, payrollCents }: TurnSummaryDto) {
-    const notes = commitments.map((title) => ({ type: 'calendar.completed', title, message: 'Compromisso concluído.' }));
+  private dayNotes({ commitments, matches, gateCents, payrollCents, reaction, reserveDeposit }: TurnSummaryDto) {
+    const notes: Parameters<EventsService['recordDay']>[3] = commitments.map((title) => ({
+      type: 'calendar.completed', title, message: 'Compromisso concluído.',
+    }));
+    if (reserveDeposit) notes.push({
+      type: 'finance.reserve-monthly',
+      title: reserveDeposit.deposited ? 'Depósito mensal na reserva' : 'Depósito na reserva adiado',
+      message: reserveDeposit.deposited ? `O depósito para “${reserveDeposit.objective}” foi registrado em Finanças.` :
+        `O caixa ficou abaixo do depósito para “${reserveDeposit.objective}”. A próxima tentativa será no mês seguinte.`,
+      priority: reserveDeposit.deposited ? 0 : 2,
+    });
     for (const { home, away, score, round } of matches) {
       if (score) notes.push({
         type: 'league.result', title: `Resultado da rodada ${round}`,
@@ -98,6 +125,17 @@ export class TurnService {
     if (gateCents !== '0') notes.push({
       type: 'finance.gate', title: 'Receita de bilheteria', message: 'A renda da partida em casa foi lançada em Finanças.',
     });
+    if (reaction) {
+      const signed = (points: number) => points > 0 ? `+${points}` : String(points);
+      notes.push({
+        type: 'stakeholders.matchday', title: 'Repercussão da rodada',
+        message: `Torcida ${signed(reaction.fanChange)} pontos. Conselho ${signed(reaction.boardChange)} pontos.`,
+      });
+      if (reaction.seasonGoalReached !== null) notes.push({
+        type: 'league.objective', title: 'Balanço da temporada',
+        message: reaction.seasonGoalReached ? 'O clube cumpriu a meta de classificação.' : 'O clube terminou fora da meta de classificação.',
+      });
+    }
     return notes;
   }
 }

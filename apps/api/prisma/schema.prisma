@@ -32,6 +32,7 @@ model GameSave {
   events         GameEvent[]
   calendar       ScheduledItem[]
   turns          TurnAdvance[]
+  decisions      PresidentialDecision[]
 
   @@index([ownerId, createdAt])
 }
@@ -49,6 +50,7 @@ model Club {
   name         String                @db.VarChar(80)
   city         String                @db.VarChar(80)
   isManaged    Boolean               @default(false)
+  budgetBaseCents BigInt             @default(0)
   people       Person[]
   budgets      Budget[]
   ledger       LedgerEntry[]
@@ -56,6 +58,7 @@ model Club {
   facilities   Facility[]
   standings    StakeholderStanding[]
   entries      CompetitionEntry[]
+  reservePlan  ReservePlan?
 
   @@unique([saveId, id])
 }
@@ -68,6 +71,8 @@ model Person {
   name     String @db.VarChar(100)
   role     String @db.VarChar(40)
   skill    Int
+  active   Boolean @default(true)
+  weeklyWageCents BigInt @default(800000)
 
   @@index([saveId, clubId])
 }
@@ -80,8 +85,21 @@ model Budget {
   category       String @db.VarChar(40)
   allocatedCents BigInt
   committedCents BigInt @default(0)
+  percentage     Int?
 
   @@unique([saveId, clubId, category])
+}
+
+model ReservePlan {
+  saveId       String    @db.Uuid
+  clubId       String    @db.Uuid
+  club         Club      @relation(fields: [saveId, clubId], references: [saveId, id], onDelete: Cascade)
+  objective    String    @db.VarChar(80)
+  fixedCents   BigInt?
+  percentage   Int?
+  nextDeposit  DateTime? @db.Date
+
+  @@id([saveId, clubId])
 }
 
 model LedgerEntry {
@@ -92,6 +110,7 @@ model LedgerEntry {
   source      String   @db.VarChar(120)
   description String   @db.VarChar(160)
   amountCents BigInt
+  account     String   @default("cash") @db.VarChar(12)
   gameDate    DateTime @db.Date
 
   @@unique([saveId, clubId, source])
@@ -142,6 +161,7 @@ model CompetitionEntry {
   club      Club               @relation(fields: [saveId, clubId], references: [saveId, id], onDelete: Cascade)
   homeResults MatchResult[]    @relation("HomeEntry")
   awayResults MatchResult[]    @relation("AwayEntry")
+  objective SeasonObjective?
 
   @@id([saveId, editionId, clubId])
   @@index([saveId, clubId])
@@ -180,6 +200,29 @@ model TurnAdvance {
   @@unique([saveId, gameDate])
 }
 
+model SeasonObjective {
+  saveId         String           @db.Uuid
+  editionId      String           @db.Uuid
+  clubId         String           @db.Uuid
+  targetPosition Int
+  entry          CompetitionEntry @relation(fields: [saveId, editionId, clubId], references: [saveId, editionId, clubId], onDelete: Cascade)
+
+  @@id([saveId, editionId, clubId])
+}
+
+model PresidentialDecision {
+  saveId      String   @db.Uuid
+  requestId   String   @db.Uuid
+  revision    Int
+  gameDate    DateTime @db.Date
+  fingerprint String   @db.VarChar(255)
+  summary     Json
+  save        GameSave @relation(fields: [saveId], references: [id], onDelete: Cascade)
+
+  @@id([saveId, requestId])
+  @@unique([saveId, revision])
+}
+
 model StakeholderStanding {
   id     String @id @default(uuid()) @db.Uuid
   saveId String @db.Uuid
@@ -199,8 +242,27 @@ model GameEvent {
   title     String   @db.VarChar(100)
   message   String   @db.VarChar(240)
   gameDate  DateTime @db.Date
+  category  String   @default("board") @db.VarChar(20)
+  priority  Int      @default(0)
+  createdAt DateTime @default(now())
+  readAt    DateTime?
+  decision  EventDecision?
 
+  @@unique([saveId, id])
   @@index([saveId, gameDate])
+  @@index([saveId, readAt])
+  @@index([saveId, priority, gameDate, createdAt])
+}
+
+model EventDecision {
+  saveId  String    @db.Uuid
+  eventId String    @db.Uuid
+  kind    String    @db.VarChar(40)
+  answer  String?   @db.VarChar(40)
+  event   GameEvent @relation(fields: [saveId, eventId], references: [saveId, id], onDelete: Cascade)
+
+  @@id([saveId, eventId])
+  @@unique([saveId, kind])
 }
 
 model ScheduledItem {

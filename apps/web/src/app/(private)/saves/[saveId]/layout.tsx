@@ -25,7 +25,7 @@ export default async function SaveLayout({ children, params }: { children: React
             <span className="club-mark" aria-hidden="true">UV</span>
             <div><strong>{save.clubName}</strong><p className="muted text-sm">{save.name}</p></div>
           </div>
-          <SaveNavigation saveId={save.id} />
+          <SaveNavigation saveId={save.id} unreadMessages={save.unreadMessages} />
         </aside>
         <main className="stack min-w-0">{children}</main>
       </div>

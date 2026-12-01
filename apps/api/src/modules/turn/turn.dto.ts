@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsDateString, IsInt, Matches, Max, Min } from 'class-validator';
 import type { Prisma } from '../../generated/prisma/client';
 import { FixtureDto } from '../competitions/competitions.dto';
@@ -14,6 +14,18 @@ export class AdvanceTurnDto {
   @Min(0)
   @Max(2_147_483_646)
   expectedRevision!: number;
+}
+
+class RoundReactionDto {
+  @ApiProperty() fanChange!: number;
+  @ApiProperty() boardChange!: number;
+  @ApiProperty({ type: Boolean, nullable: true }) seasonGoalReached!: boolean | null;
+}
+
+class ReserveDepositDto {
+  @ApiProperty() objective!: string;
+  @ApiProperty() amountCents!: string;
+  @ApiProperty() deposited!: boolean;
 }
 
 export class TurnSummaryDto {
@@ -43,6 +55,12 @@ export class TurnSummaryDto {
 
   @ApiProperty({ description: 'Saldo após o fechamento do dia, em centavos.' })
   cashCents!: string;
+
+  @ApiPropertyOptional({ type: RoundReactionDto })
+  reaction?: RoundReactionDto;
+
+  @ApiPropertyOptional({ type: ReserveDepositDto })
+  reserveDeposit?: ReserveDepositDto;
 }
 
 export function savedTurn(summary: Prisma.JsonValue): TurnSummaryDto {

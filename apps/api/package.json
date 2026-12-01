@@ -6,7 +6,7 @@
     "generate": "prisma generate",
     "build": "npm run generate && tsc -p tsconfig.json",
     "check": "npm run generate && tsc -p tsconfig.json --noEmit",
-    "test:alpha": "node --test test/alpha-cycle.test.cjs",
+    "test:alpha": "node --test test/*.test.cjs",
     "dev": "npm run generate && nest start --watch",
     "start": "node dist/main.js",
     "db:deploy": "prisma migrate deploy",

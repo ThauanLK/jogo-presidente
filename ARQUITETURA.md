@@ -134,6 +134,12 @@ Uma mutação, como `POST /api/v1/saves/{saveId}/offers/{offerId}/accept`, leva 
 
 No aceite de uma transferência, Mercado verifica a vigência da proposta e as regras de janela. Finanças confirma a verba e registra os compromissos. Clube atualiza os contratos definitivos ou programados conforme a data efetiva. Eventos registra os fatos relevantes. Todos os módulos usam o mesmo cliente Prisma transacional. A API grava o resultado do comando e incrementa a revisão no mesmo commit. A interface recarrega os dados afetados após receber a resposta. Se a conexão cair após o commit, reenviar a mesma chave recupera o resultado original.
 
+Na etapa 3, `GET /api/v1/saves/{saveId}/presidency` reúne o estado exibido em Finanças, Clube e Competições. `POST /api/v1/saves/{saveId}/decisions` registra alocações percentuais, planos e resgates de reserva, contratações, revisões de meta e respostas. O comando usa a mesma trava do avanço do dia e grava os efeitos financeiros e institucionais na revisão correspondente. A reserva tem saldo próprio no extrato e recebe depósitos no primeiro dia de cada mês de jogo conforme o plano vigente e o saldo em caixa. A meta pode ser revista até a primeira partida e o conselho avalia o resultado ao fim da liga.
+
+`GET /api/v1/saves/{saveId}/inbox` lista mensagens paginadas por prioridade e data, com filtro por categoria e contagem de não lidas. Abrir uma mensagem envia `POST /api/v1/saves/{saveId}/inbox/{messageId}/read`. A data original da leitura fica registrada e a revisão do jogo é preservada. O Calendário exibe os jogos do time principal. Compromissos internos continuam sendo processados no avanço e comunicados pela Caixa de Entrada.
+
+A alocação acima do orçamento autorizado gera um crédito em caixa e um lançamento de igual valor na conta de dívida do extrato. A revisão calcula o crédito adicional ou a amortização a partir do saldo devedor existente. Quando a alocação é reduzida, a amortização usa o caixa disponível e a parcela pendente permanece na dívida.
+
 ### Avanço do calendário
 
 `POST /api/v1/saves/{saveId}/turns/advance` inclui a data esperada, a revisão esperada e a chave de idempotência. A data exibida indica o último dia cujo processamento automático foi concluído. Entre avanços, o jogador toma decisões com base nesse estado. O comando processa o dia civil seguinte em uma transação por save.

@@ -1,5 +1,5 @@
 import 'server-only';
-import type { Dashboard, League, OverviewArea, OverviewItem, SaveSummary } from '@jogo/api-client';
+import type { Dashboard, Inbox, League, MessageCategory, OverviewArea, OverviewItem, Presidency, SaveSummary } from '@jogo/api-client';
 import { notFound, redirect } from 'next/navigation';
 import { cache } from 'react';
 import { requireToken } from '@/lib/session/session';
@@ -28,3 +28,11 @@ export const getOverview = (saveId: string, area: OverviewArea) =>
   readSaveData<OverviewItem[]>(`/saves/${encodeURIComponent(saveId)}/overview/${encodeURIComponent(area)}`);
 
 export const getLeagues = (saveId: string) => readSaveData<League[]>(`/saves/${encodeURIComponent(saveId)}/competitions`);
+
+export const getPresidency = (saveId: string) => readSaveData<Presidency>(`/saves/${encodeURIComponent(saveId)}/presidency`);
+
+export function getInbox(saveId: string, category: MessageCategory | undefined, page: number) {
+  const params = new URLSearchParams({ page: String(page) });
+  if (category) params.set('category', category);
+  return readSaveData<Inbox>(`/saves/${encodeURIComponent(saveId)}/inbox?${params}`);
+}

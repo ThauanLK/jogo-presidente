@@ -1,8 +1,13 @@
 {
   "name": "presidencia",
   "private": true,
-  "workspaces": ["apps/*", "packages/*"],
-  "engines": { "node": "^22.12.0 || >=24.0.0" },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": "^22.12.0 || >=24.0.0"
+  },
   "scripts": {
     "build": "npm run build -w @jogo/api && npm run build -w @jogo/web",
     "check": "npm run check -w @jogo/api && npm run check -w @jogo/web",
@@ -11,5 +16,10 @@
     "seed:test-user": "node scripts/seed-test-user.mjs",
     "generate:client": "npm run generate -w @jogo/api-client"
   },
-  "devDependencies": { "typescript": "~5.9.3" }
+  "devDependencies": {
+    "typescript": "~5.9.3"
+  },
+  "dependencies": {
+    "node": "^26.14.0"
+  }
 }
