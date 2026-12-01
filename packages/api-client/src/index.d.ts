@@ -1,0 +1,20 @@
+import type { components, paths } from './schema';
+
+type Schemas = components['schemas'];
+
+export type Credentials = Schemas['CredentialsDto'];
+export type AccessToken = Schemas['AccessTokenDto'];
+export type CreateSave = Schemas['CreateSaveDto'];
+export type SaveSummary = Schemas['SaveSummaryDto'];
+export type Dashboard = Schemas['DashboardDto'];
+export type AdvanceTurn = Schemas['AdvanceTurnDto'];
+export type TurnSummary = Schemas['TurnSummaryDto'];
+export type Fixture = Schemas['FixtureDto'];
+export type League = Schemas['LeagueDto'];
+export type OverviewItem = Schemas['OverviewItemDto'];
+export type OverviewArea = paths['/api/v1/saves/{saveId}/overview/{area}']['get']['parameters']['path']['area'];
+
+export interface ApiErrorBody {
+  code?: string;
+  message?: string | string[];
+}

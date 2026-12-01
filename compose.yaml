@@ -1,0 +1,55 @@
+services:
+  db:
+    image: postgres:17-alpine
+    command: ["postgres", "-c", "hba_file=/etc/postgresql/compose-pg_hba.conf"]
+    environment:
+      POSTGRES_DB: presidencia
+      POSTGRES_USER: presidencia
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/pg_hba.conf:/etc/postgresql/compose-pg_hba.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "PGPASSWORD=\"$$POSTGRES_PASSWORD\" psql -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -w -Atqc 'SELECT 1'"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  migrate:
+    image: presidencia-api:local
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://presidencia:${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}@db:5432/presidencia
+    command: ["npm", "run", "db:deploy", "-w", "@jogo/api"]
+    depends_on:
+      db:
+        condition: service_healthy
+  api:
+    image: presidencia-api:local
+    pull_policy: never
+    environment:
+      DATABASE_URL: postgresql://presidencia:${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}@db:5432/presidencia
+      JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET no arquivo .env}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/v1/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      API_URL: http://api:3001
+      APP_ORIGIN: "${APP_ORIGIN:-http://localhost:${WEB_PORT:-3000}}"
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+volumes:
+  postgres-data:

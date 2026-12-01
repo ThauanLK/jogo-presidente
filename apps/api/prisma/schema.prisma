@@ -1,0 +1,219 @@
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  moduleFormat           = "cjs"
+  importFileExtension    = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  email        String     @unique @db.VarChar(254)
+  passwordHash String
+  createdAt    DateTime   @default(now())
+  saves        GameSave[]
+}
+
+model GameSave {
+  id             String                @id @default(uuid()) @db.Uuid
+  ownerId        String                @db.Uuid
+  owner          User                  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name           String                @db.VarChar(80)
+  seed           String                @db.Uuid
+  rulesetVersion Int                   @default(1)
+  revision       Int                   @default(0)
+  createdAt      DateTime              @default(now())
+  clock          GameClock?
+  clubs          Club[]
+  competitions   CompetitionEdition[]
+  events         GameEvent[]
+  calendar       ScheduledItem[]
+  turns          TurnAdvance[]
+
+  @@index([ownerId, createdAt])
+}
+
+model GameClock {
+  saveId      String   @id @db.Uuid
+  save        GameSave @relation(fields: [saveId], references: [id], onDelete: Cascade)
+  currentDate DateTime @db.Date
+}
+
+model Club {
+  id           String                @id @default(uuid()) @db.Uuid
+  saveId       String                @db.Uuid
+  save         GameSave              @relation(fields: [saveId], references: [id], onDelete: Cascade)
+  name         String                @db.VarChar(80)
+  city         String                @db.VarChar(80)
+  isManaged    Boolean               @default(false)
+  people       Person[]
+  budgets      Budget[]
+  ledger       LedgerEntry[]
+  scouting     ScoutingReport[]
+  facilities   Facility[]
+  standings    StakeholderStanding[]
+  entries      CompetitionEntry[]
+
+  @@unique([saveId, id])
+}
+
+model Person {
+  id       String @id @default(uuid()) @db.Uuid
+  saveId   String @db.Uuid
+  clubId   String @db.Uuid
+  club     Club   @relation(fields: [saveId, clubId], references: [saveId, id], onDelete: Cascade)
+  name     String @db.VarChar(100)
+  role     String @db.VarChar(40)
+  skill    Int
+
+  @@index([saveId, clubId])
+}
+
+model Budget {
+  id             String @id @default(uuid()) @db.Uuid
+  saveId         String @db.Uuid
+  clubId         String @db.Uuid
+  club           Club   @relation(fields: [saveId, clubId], references: [saveId, id], onDelete: Cascade)
+  category       String @db.VarChar(40)
+  allocatedCents BigInt
+  committedCents BigInt @default(0)
+
+  @@unique([saveId, clubId, category])
+}
+
+model LedgerEntry {
+  id          String   @id @default(uuid()) @db.Uuid
+  saveId      String   @db.Uuid
+  clubId      String   @db.Uuid
+  club        Club     @relation(fields: [saveId, clubId], references: [saveId, id], onDelete: Cascade)
+  source      String   @db.VarChar(120)
+  description String   @db.VarChar(160)
+  amountCents BigInt
+  gameDate    DateTime @db.Date
+
+  @@unique([saveId, clubId, source])
+  @@index([saveId, clubId, gameDate])
+}
+
+model ScoutingReport {
+  id         String @id @default(uuid()) @db.Uuid
+  saveId     String @db.Uuid
+  clubId     String @db.Uuid
+  club       Club   @relation(fields: [saveId, clubId], references: [saveId, id], onDelete: Cascade)
+  playerName String @db.VarChar(100)
+  notes      String @db.VarChar(240)
+
+  @@index([saveId, clubId])
+}
+
+model Facility {
+  id     String @id @default(uuid()) @db.Uuid
+  saveId String @db.Uuid
+  clubId String @db.Uuid
+  club   Club   @relation(fields: [saveId, clubId], references: [saveId, id], onDelete: Cascade)
+  name   String @db.VarChar(100)
+  kind   String @db.VarChar(40)
+  level  Int    @default(1)
+
+  @@unique([saveId, clubId, kind])
+}
+
+model CompetitionEdition {
+  id      String             @id @default(uuid()) @db.Uuid
+  saveId  String             @db.Uuid
+  save    GameSave           @relation(fields: [saveId], references: [id], onDelete: Cascade)
+  name    String             @db.VarChar(100)
+  season  Int
+  entries CompetitionEntry[]
+  results MatchResult[]
+
+  @@unique([saveId, id])
+  @@unique([saveId, season, name])
+}
+
+model CompetitionEntry {
+  saveId    String             @db.Uuid
+  editionId String             @db.Uuid
+  clubId    String             @db.Uuid
+  edition   CompetitionEdition @relation(fields: [saveId, editionId], references: [saveId, id], onDelete: Cascade)
+  club      Club               @relation(fields: [saveId, clubId], references: [saveId, id], onDelete: Cascade)
+  homeResults MatchResult[]    @relation("HomeEntry")
+  awayResults MatchResult[]    @relation("AwayEntry")
+
+  @@id([saveId, editionId, clubId])
+  @@index([saveId, clubId])
+}
+
+model MatchResult {
+  saveId       String             @db.Uuid
+  editionId    String             @db.Uuid
+  homeClubId   String             @db.Uuid
+  awayClubId   String             @db.Uuid
+  gameDate     DateTime           @db.Date
+  homeGoals    Int
+  awayGoals    Int
+  homeStrength Int
+  awayStrength Int
+  rulesetVersion Int
+  edition      CompetitionEdition @relation(fields: [saveId, editionId], references: [saveId, id], onDelete: Cascade)
+  home         CompetitionEntry   @relation("HomeEntry", fields: [saveId, editionId, homeClubId], references: [saveId, editionId, clubId], onDelete: Cascade)
+  away         CompetitionEntry   @relation("AwayEntry", fields: [saveId, editionId, awayClubId], references: [saveId, editionId, clubId], onDelete: Cascade)
+
+  @@id([saveId, editionId, homeClubId, awayClubId])
+  @@index([saveId, gameDate])
+  @@index([saveId, editionId, awayClubId])
+}
+
+model TurnAdvance {
+  saveId       String   @db.Uuid
+  requestId    String   @db.Uuid
+  previousDate DateTime @db.Date
+  gameDate     DateTime @db.Date
+  revision     Int
+  summary      Json
+  save         GameSave @relation(fields: [saveId], references: [id], onDelete: Cascade)
+
+  @@id([saveId, requestId])
+  @@unique([saveId, gameDate])
+}
+
+model StakeholderStanding {
+  id     String @id @default(uuid()) @db.Uuid
+  saveId String @db.Uuid
+  clubId String @db.Uuid
+  club   Club   @relation(fields: [saveId, clubId], references: [saveId, id], onDelete: Cascade)
+  group  String @db.VarChar(40)
+  rating Int
+
+  @@unique([saveId, clubId, group])
+}
+
+model GameEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  saveId    String   @db.Uuid
+  save      GameSave @relation(fields: [saveId], references: [id], onDelete: Cascade)
+  type      String   @db.VarChar(60)
+  title     String   @db.VarChar(100)
+  message   String   @db.VarChar(240)
+  gameDate  DateTime @db.Date
+
+  @@index([saveId, gameDate])
+}
+
+model ScheduledItem {
+  id       String   @id @default(uuid()) @db.Uuid
+  saveId   String   @db.Uuid
+  save     GameSave @relation(fields: [saveId], references: [id], onDelete: Cascade)
+  source   String   @db.VarChar(120)
+  kind     String   @db.VarChar(40)
+  title    String   @db.VarChar(100)
+  dueDate  DateTime @db.Date
+  completedAt DateTime? @db.Date
+  priority Int      @default(0)
+
+  @@unique([saveId, source])
+  @@index([saveId, dueDate, priority])
+}
