@@ -7,8 +7,11 @@ import { currentDate, dateKey, managedClub, SaveAccess } from '../../persistence
 import { ClubService, coachCandidates } from '../club/club.module';
 import { CompetitionsService } from '../competitions/competitions.module';
 import { EventsService } from '../events/events.module';
+import { FacilitiesService } from '../facilities/facilities.module';
 import { FinanceService } from '../finance/application/finance.service';
 import { budgetCategories } from '../finance/domain/budget';
+import { monthlyWage } from '../finance/domain/payroll';
+import { MarketService } from '../market/market.module';
 import { StakeholdersService } from '../stakeholders/stakeholders.module';
 import { savedDecision, type DecisionSummaryDto, type PresidencyDto, type PresidentialCommandDto } from './presidency.dto';
 
@@ -38,6 +41,8 @@ export class PresidencyService {
     private readonly competitions: CompetitionsService,
     private readonly stakeholders: StakeholdersService,
     private readonly events: EventsService,
+    private readonly market: MarketService,
+    private readonly facilities: FacilitiesService,
   ) {}
 
   read(ownerId: string, saveId: string): Promise<PresidencyDto> {
@@ -52,7 +57,8 @@ export class PresidencyService {
       ]);
       return {
         revision: save.revision, balances, coach, objective, events,
-        candidates: coachCandidates.filter(({ name }) => name !== coach?.name),
+        candidates: coachCandidates.filter(({ name }) => name !== coach?.name)
+          .map((candidate) => ({ ...candidate, monthlyWageCents: monthlyWage(BigInt(candidate.weeklyWageCents)).toString() })),
         history: records.map(({ summary, fingerprint }) => savedDecision(summary, fingerprint)),
         ...planning,
       };
@@ -61,12 +67,15 @@ export class PresidencyService {
 
   execute(ownerId: string, saveId: string, requestId: string, command: PresidentialCommandDto): Promise<DecisionSummaryDto> {
     const eventId = command.eventId?.toLowerCase();
+    const entityId = command.entityId?.toLowerCase();
     const purpose = command.purpose?.trim();
     const legacyFields = [command.expectedRevision, command.action, command.choice, command.amountCents, eventId];
     const allocations = command.allocations;
-    const extended = allocations !== undefined || command.percentage !== undefined || purpose !== undefined;
+    const extended = allocations !== undefined || command.percentage !== undefined || purpose !== undefined || entityId !== undefined;
+    const extension = [allocations && budgetCategories.map((category) => allocations[category]), command.percentage, purpose];
+    if (entityId !== undefined) extension.push(entityId);
     const fingerprint = extended ? 'sha256:' + createHash('sha256').update(JSON.stringify([
-      ...legacyFields, allocations && budgetCategories.map((category) => allocations[category]), command.percentage, purpose,
+      ...legacyFields, ...extension,
     ])).digest('hex') : JSON.stringify(legacyFields);
 
     return this.db.$transaction(async (tx) => {
@@ -86,7 +95,7 @@ export class PresidencyService {
       const clubId = managedClub(save).id;
       const gameDate = currentDate(save);
       const before = await this.finance.dashboard(tx, saveId, clubId);
-      const action = await this.apply({ tx, saveId, clubId, gameDate, requestId }, { ...command, eventId, purpose });
+      const action = await this.apply({ tx, saveId, clubId, gameDate, requestId }, { ...command, eventId, entityId, purpose });
       const [balances, reactions] = await Promise.all([
         this.finance.dashboard(tx, saveId, clubId),
         this.stakeholders.react(tx, saveId, clubId, action.fanChange, action.boardChange),
@@ -123,10 +132,20 @@ export class PresidencyService {
   private async apply({ tx, saveId, clubId, gameDate, requestId }: DecisionContext, command: PresidentialCommandDto) {
     if ((command.action === 'event') !== (command.eventId !== undefined)) throw invalidDecision();
     if (command.action !== 'budget' && command.allocations !== undefined) throw invalidDecision();
-    if (command.action !== 'reserve' && (command.amountCents !== undefined || command.percentage !== undefined || command.purpose !== undefined)) {
+    if (command.action !== 'market' && command.action !== 'facility' && command.entityId !== undefined) throw invalidDecision();
+    if (command.action !== 'reserve' && (command.percentage !== undefined || command.purpose !== undefined ||
+      (command.action !== 'market' && command.amountCents !== undefined))) {
       throw invalidDecision();
     }
     switch (command.action) {
+      case 'market':
+        return this.manageMarket(tx, saveId, clubId, gameDate, command);
+      case 'facility': {
+        if (!command.entityId || (command.choice !== 'expand' && !command.choice.startsWith('stage:'))) throw invalidDecision();
+        const stageKey = command.choice === 'expand' ? undefined : command.choice.slice('stage:'.length);
+        const message = await this.facilities.startProject(tx, saveId, clubId, command.entityId, gameDate, stageKey);
+        return { title: 'Obra aprovada', message, fanChange: 0, boardChange: 0 };
+      }
       case 'budget': {
         if (command.choice !== 'allocate' || !command.allocations) throw invalidDecision();
         const { total, boardChange, debtChange } = await this.finance.allocateBudget(tx, saveId, clubId, gameDate, requestId, command.allocations);
@@ -180,5 +199,26 @@ export class PresidencyService {
         return { title: 'Resposta à torcida', message: `${answer.label} foi a resposta registrada.`, fanChange: answer.fanChange, boardChange: answer.boardChange };
       }
     }
+  }
+
+  private async manageMarket(tx: Prisma.TransactionClient, saveId: string, clubId: string, gameDate: Date, { choice, entityId, amountCents }: PresidentialCommandDto) {
+    const amount = amountCents && /^[1-9]\d{0,11}$/.test(amountCents) ? BigInt(amountCents) : null;
+    const effect = { fanChange: 0, boardChange: 0 };
+    if ((choice === 'delegate' && amount !== null || choice === 'disable-delegation' && amountCents === undefined) && !entityId) {
+      await this.market.setDelegation(tx, saveId, clubId, amount);
+      return { ...effect, title: 'Alçada do diretor atualizada', message: amount === null ? 'A presidência voltou a responder todas as propostas.' :
+        'O diretor pode aceitar contrapropostas de compra dentro do limite definido, da janela e da verba disponível.' };
+    }
+    if (!entityId) throw invalidDecision();
+    if (choice === 'scout' && amountCents === undefined) {
+      return { ...effect, title: 'Observação solicitada', message: await this.market.scout(tx, saveId, clubId, entityId, gameDate) };
+    }
+    if ((choice === 'buy' || choice === 'sell') && amount !== null) {
+      return { ...effect, title: 'Proposta de transferência', message: await this.market.propose(tx, saveId, clubId, gameDate, entityId, choice, amount) };
+    }
+    if ((choice === 'accept' || choice === 'decline') && amountCents === undefined) {
+      return { ...effect, title: 'Resposta à contraproposta', message: await this.market.resolve(tx, saveId, clubId, entityId, gameDate, choice === 'accept') };
+    }
+    throw invalidDecision();
   }
 }

@@ -6,6 +6,7 @@ const { AppModule } = require('../dist/app.module.js');
 const { PresidencyService } = require('../dist/modules/presidency/presidency.service.js');
 const { CalendarService } = require('../dist/modules/calendar/calendar.module.js');
 const { EventsService } = require('../dist/modules/events/events.module.js');
+const { ManagementController } = require('../dist/modules/saves/management.controller.js');
 const { SavesService } = require('../dist/modules/saves/saves.service.js');
 const { TurnService } = require('../dist/modules/turn/turn.service.js');
 const { PrismaService } = require('../dist/persistence/prisma.service.js');
@@ -19,6 +20,7 @@ test('gestão contextual preserva a reserva, o orçamento, as mensagens e as dec
   const presidency = app.get(PresidencyService);
   const calendar = app.get(CalendarService);
   const inbox = app.get(EventsService);
+  const management = app.get(ManagementController);
   const users = [randomUUID(), randomUUID()];
   t.after(async () => {
     try {
@@ -106,6 +108,7 @@ test('gestão contextual preserva a reserva, o orçamento, as mensagens e as dec
   assert.equal(hire.boardChange, -2);
   assert.equal(hire.fanChange, 5);
   assert.equal((await read()).coach.name, 'André Bastos');
+  assert.equal((await read()).coach.monthlyWageCents, '8800000');
   assert.equal((await dashboard()).cashCents, '225000000');
   assert.equal((await dashboard()).reserveCents, '0');
   assert.deepEqual((await dashboard()).lastDecision, hire);
@@ -123,7 +126,7 @@ test('gestão contextual preserva a reserva, o orçamento, as mensagens e as dec
   const beforeRound = await dashboard();
   const roundKey = randomUUID();
   const round = await advance(day, roundKey);
-  assert.equal(round.payrollCents, '3800000');
+  assert.equal(round.payrollCents, '0');
   assert.ok(round.reaction);
   const { fanChange, boardChange } = round.reaction;
   const afterRound = await dashboard();
@@ -134,12 +137,17 @@ test('gestão contextual preserva a reserva, o orçamento, as mensagens e as dec
   await assert.rejects(decide(round.revision, 'objective', '3'), status(422));
   await assert.rejects(decide(round.revision, 'reserve', 'withdraw', { amountCents: '1', purpose: 'Viagem' }, roundKey), status(409));
 
+  await db.ledgerEntry.create({ data: {
+    saveId: save.id, clubId: homeClub.id, gameDate: new Date(round.currentDate),
+    source: `payroll:${round.currentDate}`, description: 'Folha de pagamento', amountCents: -3_800_000n,
+  } });
   day = round;
   while (day.currentDate < '2027-01-31') day = await advance(day);
   const monthKey = randomUUID();
   const monthly = await advance(day, monthKey);
   assert.deepEqual(monthly.reserveDeposit, { objective: purpose, amountCents: '7250000', deposited: true });
-  assert.equal(BigInt(monthly.cashCents), BigInt(day.cashCents) - 7_250_000n);
+  assert.equal(monthly.payrollCents, '11400000');
+  assert.equal(BigInt(monthly.cashCents), BigInt(day.cashCents) - 7_250_000n - 11_400_000n);
   assert.deepEqual(await advance(day, monthKey), monthly);
   assert.equal(await db.ledgerEntry.count({ where: { saveId: save.id, source: { startsWith: 'reserve:monthly:2027-02-01' } } }), 2);
   assert.equal((await read()).reserve.nextDeposit, '2027-03-01');
@@ -187,4 +195,16 @@ test('gestão contextual preserva a reserva, o orçamento, as mensagens e as dec
   assert.equal(paid.debtChangeCents, '-40750000');
   assert.equal((await dashboard()).debtCents, '0');
   assert.equal((await dashboard()).cashCents, '9250000');
+
+  await assert.rejects(management.readCashStatement(outsider, save.id, 1), status(404));
+  const firstPage = await management.readCashStatement(owner, save.id, 1);
+  const lastPage = await management.readCashStatement(owner, save.id, 999);
+  assert.equal(firstPage.entries.length, 10);
+  assert.equal(lastPage.page, 2);
+  const entries = [...firstPage.entries, ...lastPage.entries];
+  assert.ok(lastPage.entries.some(({ description, date }) => description === 'Saldo de abertura' && date === save.currentDate));
+  assert.ok(entries.every(({ date }, index) => index === 0 || entries[index - 1].date >= date));
+  assert.equal(entries.filter(({ description }) => description === 'Crédito para o orçamento').length, 1);
+  assert.equal(entries.find(({ description }) => description === 'Folha salarial mensal').amountCents, '-11400000');
+  assert.equal(entries.reduce((sum, { amountCents }) => sum + BigInt(amountCents), 0n), 9_250_000n);
 });

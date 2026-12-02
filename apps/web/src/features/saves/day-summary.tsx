@@ -45,7 +45,8 @@ export function DaySummary({ day, saveId }: { day: TurnSummary; saveId: string }
       {day.reserveDeposit && <p>{day.reserveDeposit.deposited ?
         `Depósito de ${money(day.reserveDeposit.amountCents)} na reserva para ${day.reserveDeposit.objective}.` :
         `Depósito para ${day.reserveDeposit.objective} adiado por falta de saldo no caixa.`}</p>}
-      {!day.commitments.length && !day.matches.length && !day.reserveDeposit && <p className="muted">Nenhum compromisso ou partida neste dia.</p>}
+      {day.activities && <ul className="list-inside list-disc">{day.activities.map((activity, index) => <li key={index}>{activity}</li>)}</ul>}
+      {!day.commitments.length && !day.matches.length && !day.reserveDeposit && !day.activities?.length && <p className="muted">Nenhum compromisso ou partida neste dia.</p>}
     </section>
   );
 }

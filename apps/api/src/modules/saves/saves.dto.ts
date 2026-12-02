@@ -1,4 +1,4 @@
-import type { CreateSave, Dashboard, OverviewItem, SaveSummary } from '@jogo/api-client';
+import type { CreateSave, OverviewItem, SaveSummary } from '@jogo/api-client';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsString, Length } from 'class-validator';
@@ -38,9 +38,12 @@ class NextItemDto {
   date!: string;
 }
 
-export class DashboardDto extends SaveSummaryDto implements Dashboard {
+export class DashboardDto extends SaveSummaryDto {
   @ApiProperty({ example: '240000000', description: 'Saldo em centavos.' })
   cashCents!: string;
+
+  @ApiProperty({ description: 'Caixa separado para despesas com data marcada, em centavos.' })
+  heldCashCents!: string;
 
   @ApiProperty({ example: '80000000', description: 'Orçamento de futebol disponível em centavos.' })
   footballBudgetCents!: string;

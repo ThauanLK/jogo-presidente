@@ -19,6 +19,10 @@ export type Inbox = Schemas['InboxDto'];
 export type InboxMessage = Schemas['InboxMessageDto'];
 export type MessageCategory = InboxMessage['category'];
 export type ReadMessage = Schemas['ReadMessageDto'];
+export type Market = Schemas['MarketDto'];
+export type FacilitiesManagement = Schemas['FacilitiesManagementDto'];
+export type CashProjection = Schemas['CashProjectionDto'];
+export type CashStatement = Schemas['CashStatementDto'];
 export type OverviewItem = Schemas['OverviewItemDto'];
 export type OverviewArea = paths['/api/v1/saves/{saveId}/overview/{area}']['get']['parameters']['path']['area'];
 

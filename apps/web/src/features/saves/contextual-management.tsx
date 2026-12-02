@@ -11,7 +11,7 @@ export function FinanceManagement({ saveId, state }: { saveId: string; state: Pr
   return (
     <>
       <BudgetEditor key={`budget:${revision}`} saveId={saveId} revision={revision} requestId={randomUUID()} budget={budget}
-        cashCents={balances.cashCents} debtCents={balances.debtCents} />
+        cashCents={(BigInt(balances.cashCents) - BigInt(balances.heldCashCents)).toString()} debtCents={balances.debtCents} />
       <ReserveEditor key={`reserve:${revision}`} saveId={saveId} revision={revision} reserve={reserve}
         balance={balances.reserveCents} budgetCents={budget.totalCents} planKey={randomUUID()} withdrawalKey={randomUUID()} />
       <DecisionHistory history={history.filter(({ action }) => action === 'budget' || action === 'reserve')} />
@@ -25,7 +25,7 @@ export function CoachManagement({ saveId, state }: { saveId: string; state: Pres
     <>
       <section className="panel stack">
         <h2>Comando técnico</h2>
-        {coach && <p>Atual <strong>{coach.name}</strong> · Força {coach.skill}/100 · {money(coach.weeklyWageCents)} por semana</p>}
+        {coach && <p>Atual <strong>{coach.name}</strong> · Força {coach.skill}/100 · {money(coach.monthlyWageCents)} por mês</p>}
         <ul className="divide-y divide-border">
           {candidates.map((candidate) => (
             <li className="overview-row" key={candidate.id}>
@@ -33,7 +33,7 @@ export function CoachManagement({ saveId, state }: { saveId: string; state: Pres
                 <strong>{candidate.name}</strong>
                 <p className="muted text-sm">Força {candidate.skill}/100 · Torcida {points(candidate.fanChange)} · Conselho {points(candidate.boardChange)}</p>
               </div>
-              <span className="muted text-sm">{money(candidate.feeCents)} de contratação · {money(candidate.weeklyWageCents)} por semana</span>
+              <span className="muted text-sm">{money(candidate.feeCents)} de contratação · {money(candidate.monthlyWageCents)} por mês</span>
             </li>
           ))}
         </ul>

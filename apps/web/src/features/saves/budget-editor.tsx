@@ -39,7 +39,7 @@ export function BudgetEditor({ saveId, revision, requestId, budget, cashCents, d
   }
 
   return (
-    <section className="panel stack">
+    <section id="orcamento" className="panel stack scroll-mt-4">
       <div>
         <h2>Alocação do orçamento</h2>
         <p className="muted">Orçamento autorizado de {money(budget.totalCents)}. O excedente entra no caixa como crédito e aumenta a dívida do clube.</p>
@@ -63,8 +63,10 @@ export function BudgetEditor({ saveId, revision, requestId, budget, cashCents, d
                 </label>
                 <span aria-hidden="true">%</span>
               </div>
-              {committedCents !== '0' && <p className="muted text-sm">{money(committedCents)} já comprometidos.</p>}
-              {category === 'salaries' && <p className="muted text-sm">{money(budget.salariesPaidCents)} pagos na folha até agora.</p>}
+              {committedCents !== '0' && <p className="muted text-sm">
+                {money(committedCents)} já comprometidos · {money((preview - BigInt(committedCents)).toString())} disponíveis.
+              </p>}
+              {category === 'salaries' && <p className="muted text-sm">{money(budget.salariesPaidCents)} pagos até agora. A folha do mês anterior é paga no dia 1.</p>}
             </div>
           ))}
         </div>

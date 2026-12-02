@@ -3,6 +3,7 @@ import { Injectable, Module } from '@nestjs/common';
 import { apiError } from '../../errors';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../persistence/prisma.service';
+import { monthlyWage } from '../finance/domain/payroll';
 
 const coachingRoles = ['Treinador', 'Treinadora'];
 
@@ -16,10 +17,13 @@ export const coachCandidates = [
 export class ClubService {
   constructor(private readonly db: PrismaService) {}
 
-  async turnInputs(tx: Prisma.TransactionClient, saveId: string, clubId: string) {
-    const staff = await tx.person.findMany({ where: { saveId, active: true }, select: { clubId: true, role: true, skill: true, weeklyWageCents: true } });
+  async turnInputs(tx: Prisma.TransactionClient, saveId: string) {
+    const [staff, training] = await Promise.all([
+      tx.person.findMany({ where: { saveId, active: true }, select: { clubId: true, role: true, skill: true } }),
+      tx.facility.findMany({ where: { saveId, kind: 'Centro de treinamento profissional' }, select: { clubId: true, level: true } }),
+    ]);
+    const bonuses = new Map(training.map(({ clubId, level }) => [clubId, (level - 1) * 2]));
     const clubs = new Map<string, { skill: number; weight: number }>();
-    let weeklyPayrollCents = 0n;
     for (const person of staff) {
       // O comando técnico tem peso dobrado na força usada para simular partidas.
       const weight = coachingRoles.includes(person.role) ? 2 : 1;
@@ -27,17 +31,25 @@ export class ClubService {
       club.skill += person.skill * weight;
       club.weight += weight;
       clubs.set(person.clubId, club);
-      if (person.clubId === clubId) weeklyPayrollCents += person.weeklyWageCents;
     }
     return {
-      strengths: new Map([...clubs].map(([id, { skill, weight }]) => [id, Math.round(skill / weight)])),
-      weeklyPayrollCents,
+      strengths: new Map([...clubs].map(([id, { skill, weight }]) => [id, Math.min(100, Math.round(skill / weight) + (bonuses.get(id) ?? 0))])),
     };
+  }
+
+  async transferPlayer(tx: Prisma.TransactionClient, saveId: string, playerId: string, from: string, to: string) {
+    const updated = await tx.person.updateMany({
+      where: { saveId, id: playerId, clubId: from, active: true, position: { not: null } }, data: { clubId: to, role: 'Jogador' },
+    });
+    if (updated.count !== 1) throw apiError(409, 'PLAYER_CHANGED', 'O vínculo do jogador mudou desde a negociação.');
   }
 
   async currentCoach(db: Prisma.TransactionClient, saveId: string, clubId: string) {
     const coach = await db.person.findFirst({ where: { saveId, clubId, active: true, role: { in: coachingRoles } } });
-    return coach ? { name: coach.name, skill: coach.skill, weeklyWageCents: coach.weeklyWageCents.toString() } : null;
+    return coach ? {
+      name: coach.name, skill: coach.skill, weeklyWageCents: coach.weeklyWageCents.toString(),
+      monthlyWageCents: monthlyWage(coach.weeklyWageCents).toString(),
+    } : null;
   }
 
   async appointCoach(tx: Prisma.TransactionClient, saveId: string, clubId: string, candidate: typeof coachCandidates[number]) {
@@ -51,8 +63,8 @@ export class ClubService {
 
   async overview(saveId: string, clubId: string): Promise<OverviewItem[]> {
     const staff = await this.db.person.findMany({ where: { saveId, clubId, active: true }, orderBy: { name: 'asc' } });
-    return staff.map(({ id, name, role, skill }) => ({
-      id, label: name, detail: role, value: String(skill), valueKind: 'score',
+    return staff.map(({ id, name, role, position, skill }) => ({
+      id, label: name, detail: position ? `${position} · ${role}` : role, value: String(skill), valueKind: 'score',
     }));
   }
 }

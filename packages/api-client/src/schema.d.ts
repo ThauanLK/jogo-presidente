@@ -164,6 +164,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/saves/{saveId}/market": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ManagementController_readMarket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/saves/{saveId}/facilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ManagementController_readFacilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/saves/{saveId}/cash-projection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ManagementController_readCashProjection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/saves/{saveId}/cash-statement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ManagementController_readCashStatement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/saves/{saveId}/turns/advance": {
         parameters: {
             query?: never;
@@ -265,7 +329,7 @@ export interface components {
             fanChange: number;
             boardChange: number;
             /** @enum {string} */
-            action?: "budget" | "reserve" | "coach" | "objective" | "event";
+            action?: "budget" | "reserve" | "coach" | "objective" | "event" | "market" | "facility";
             salaryBudgetChangeCents?: string;
             reserveBudgetChangeCents?: string;
             debtChangeCents?: string;
@@ -321,6 +385,7 @@ export interface components {
             cashCents: string;
             reaction?: components["schemas"]["RoundReactionDto"];
             reserveDeposit?: components["schemas"]["ReserveDepositDto"];
+            activities?: string[];
         };
         DashboardDto: {
             /** Format: uuid */
@@ -335,6 +400,8 @@ export interface components {
              * @example 240000000
              */
             cashCents: string;
+            /** @description Caixa separado para despesas com data marcada, em centavos. */
+            heldCashCents: string;
             /**
              * @description Orçamento de futebol disponível em centavos.
              * @example 80000000
@@ -421,6 +488,147 @@ export interface components {
             /** Format: date-time */
             readAt: string;
         };
+        MarketPlayerDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            clubName: string;
+            position: string;
+            ownPlayer: boolean;
+            inNegotiation: boolean;
+            /** @enum {string} */
+            scouting: "unseen" | "pending" | "ready";
+            /** Format: date */
+            readyOn: string | null;
+            skill: number | null;
+            marketValueCents: string | null;
+            weeklyWageCents: string | null;
+            monthlyWageCents: string | null;
+        };
+        TransferOfferDto: {
+            /** Format: uuid */
+            id: string;
+            playerName: string;
+            counterparty: string;
+            /** @enum {string} */
+            direction: "buy" | "sell";
+            /** @enum {string} */
+            status: "countered" | "agreed" | "completed" | "rejected" | "expired" | "withdrawn";
+            proposedCents: string;
+            priceCents: string;
+            /** Format: date */
+            expiresOn: string;
+            /** Format: date */
+            effectiveOn: string | null;
+        };
+        MarketDto: {
+            revision: number;
+            windowOpen: boolean;
+            /** Format: date */
+            closesOn: string | null;
+            /** Format: date */
+            nextOpening: string | null;
+            delegatedLimitCents: string;
+            /** @description Verba livre da alocação de Transferências em Finanças. */
+            transferBudgetCents: string;
+            /** @description Teto de compra limitado pela verba e pelo caixa livre. */
+            purchaseLimitCents: string;
+            /** @description Alçada aplicável ao diretor com a verba e o caixa atuais. */
+            effectiveDelegatedLimitCents: string;
+            players: components["schemas"]["MarketPlayerDto"][];
+            offers: components["schemas"]["TransferOfferDto"][];
+        };
+        ProjectQuoteDto: {
+            targetLevel: number;
+            costCents: string;
+            durationDays: number;
+            effect: string;
+        };
+        StadiumInterventionDto: {
+            title: string;
+            addedSeats: number | null;
+            costCents: string;
+            durationDays: number;
+            benefit: string;
+            supporterImpact: string;
+        };
+        StadiumAreaDto: {
+            /** @description Identificador da etapa, usado na decisão stage:<key>. */
+            key: string;
+            title: string;
+            costCents: string;
+            durationDays: number;
+            addedSeats: number;
+            /** Format: date */
+            dueDate: string | null;
+            /** Format: date */
+            completedOn: string | null;
+            interventions: components["schemas"]["StadiumInterventionDto"][];
+        };
+        StadiumPlanDto: {
+            currentCapacity: number;
+            addedSeats: number;
+            areas: components["schemas"]["StadiumAreaDto"][];
+        };
+        FacilityDetailsDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            kind: string;
+            level: number;
+            quote: components["schemas"]["ProjectQuoteDto"] | null;
+            stadiumPlan: components["schemas"]["StadiumPlanDto"] | null;
+        };
+        CapitalProjectDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            facilityId: string;
+            facilityName: string;
+            stageName: string | null;
+            targetLevel: number;
+            costCents: string;
+            /** Format: date */
+            dueDate: string;
+            /** Format: date */
+            completedOn: string | null;
+        };
+        FacilitiesManagementDto: {
+            revision: number;
+            facilities: components["schemas"]["FacilityDetailsDto"][];
+            projects: components["schemas"]["CapitalProjectDto"][];
+        };
+        CashFlowItemDto: {
+            /** Format: uuid */
+            id: string;
+            description: string;
+            amountCents: string;
+        };
+        CashFlowDayDto: {
+            /** Format: date */
+            date: string;
+            changeCents: string;
+            balanceCents: string;
+            entries: components["schemas"]["CashFlowItemDto"][];
+        };
+        CashProjectionDto: {
+            cashCents: string;
+            heldCashCents: string;
+            days: components["schemas"]["CashFlowDayDto"][];
+        };
+        CashStatementEntryDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            date: string;
+            description: string;
+            amountCents: string;
+        };
+        CashStatementDto: {
+            page: number;
+            pageCount: number;
+            entries: components["schemas"]["CashStatementEntryDto"][];
+        };
         AdvanceTurnDto: {
             /** Format: date */
             expectedDate: string;
@@ -428,6 +636,7 @@ export interface components {
         };
         PresidencyBalancesDto: {
             cashCents: string;
+            heldCashCents: string;
             reserveCents: string;
             debtCents: string;
             footballBudgetCents: string;
@@ -437,11 +646,13 @@ export interface components {
             name: string;
             skill: number;
             weeklyWageCents: string;
+            monthlyWageCents: string;
         };
         CoachCandidateDto: {
             name: string;
             skill: number;
             weeklyWageCents: string;
+            monthlyWageCents: string;
             id: string;
             feeCents: string;
             fanChange: number;
@@ -498,9 +709,9 @@ export interface components {
         PresidentialCommandDto: {
             expectedRevision: number;
             /** @enum {string} */
-            action: "budget" | "reserve" | "coach" | "objective" | "event";
+            action: "budget" | "reserve" | "coach" | "objective" | "event" | "market" | "facility";
             choice: string;
-            /** @description Valor em centavos para a reserva de valor fixo ou o resgate. */
+            /** @description Valor em centavos da movimentação ou proposta. */
             amountCents?: string;
             allocations?: components["schemas"]["BudgetPercentagesDto"];
             percentage?: number;
@@ -508,6 +719,11 @@ export interface components {
             purpose?: string;
             /** Format: uuid */
             eventId?: string;
+            /**
+             * Format: uuid
+             * @description Jogador, proposta ou instalação alvo da ação.
+             */
+            entityId?: string;
         };
     };
     responses: never;
@@ -746,6 +962,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReadMessageDto"];
+                };
+            };
+        };
+    };
+    ManagementController_readMarket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                saveId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketDto"];
+                };
+            };
+        };
+    };
+    ManagementController_readFacilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                saveId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacilitiesManagementDto"];
+                };
+            };
+        };
+    };
+    ManagementController_readCashProjection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                saveId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashProjectionDto"];
+                };
+            };
+        };
+    };
+    ManagementController_readCashStatement: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: never;
+            path: {
+                saveId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashStatementDto"];
                 };
             };
         };

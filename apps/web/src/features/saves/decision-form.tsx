@@ -59,7 +59,7 @@ export function DecisionSubmission({ saveId, revision, requestId, action, submit
 
   return (
     <form className="grid justify-items-start gap-3" onSubmit={submit}>
-      <fieldset className="grid w-full min-w-0 gap-3" disabled={busy || stale}>{children}</fieldset>
+      {children && <fieldset className="grid w-full min-w-0 gap-3" disabled={busy || stale}>{children}</fieldset>}
       {stale ? (
         <button type="button" className="primary-button" disabled={busy} onClick={() => startRefresh(() => router.refresh())}>
           Atualizar jogo

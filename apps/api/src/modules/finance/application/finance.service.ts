@@ -5,7 +5,9 @@ import type { Prisma } from '../../../generated/prisma/client';
 import { PrismaService } from '../../../persistence/prisma.service';
 import { dateKey } from '../../../persistence/save-access';
 import { availableBudget, budgetCategories, budgetLabels, percentageOf, type BudgetPercentages } from '../domain/budget';
+import { monthlyWage } from '../domain/payroll';
 import { readBalances } from '../infrastructure/finance.read';
+import type { CashStatementDto } from './cash-statement.dto';
 
 function nextMonth(date: Date): Date {
   const next = new Date(date);
@@ -20,11 +22,12 @@ export class FinanceService {
   constructor(private readonly db: PrismaService) {}
 
   async dashboard(db: Prisma.TransactionClient, saveId: string, clubId: string) {
-    const { cashCents, reserveCents, debtCents, budgets } = await readBalances(db, saveId, clubId);
+    const { cashCents, reserveCents, debtCents, heldCashCents, budgets } = await readBalances(db, saveId, clubId);
     const football = budgets.find(({ category }) => category === 'football');
     const operations = budgets.find(({ category }) => category === 'operations');
     return {
       cashCents: cashCents.toString(),
+      heldCashCents: heldCashCents.toString(),
       reserveCents: reserveCents.toString(),
       debtCents: debtCents.toString(),
       footballBudgetCents: (football ? availableBudget(football) : 0n).toString(),
@@ -32,6 +35,78 @@ export class FinanceService {
       salaryBudgetCents: (budgets.find(({ category }) => category === 'salaries')?.allocatedCents ?? 0n).toString(),
       reserveBudgetCents: (budgets.find(({ category }) => category === 'reserve')?.allocatedCents ?? 0n).toString(),
     };
+  }
+
+  async projection(db: Prisma.TransactionClient, saveId: string, clubId: string) {
+    const [{ cashCents, heldCashCents }, pending] = await Promise.all([
+      readBalances(db, saveId, clubId),
+      db.financialCommitment.findMany({ where: { saveId, clubId, paidAt: null }, orderBy: [{ dueDate: 'asc' }, { source: 'asc' }] }),
+    ]);
+    const dates = new Map<string, typeof pending>();
+    for (const item of pending) {
+      const date = dateKey(item.dueDate);
+      const day = dates.get(date) ?? [];
+      day.push(item);
+      dates.set(date, day);
+    }
+    let balance = cashCents;
+    const days = [...dates].map(([date, items]) => {
+      const change = items.reduce((sum, { amountCents }) => sum + amountCents, 0n);
+      balance += change;
+      return { date, changeCents: change.toString(), balanceCents: balance.toString(),
+        entries: items.map(({ id, description, amountCents }) => ({ id, description, amountCents: amountCents.toString() })) };
+    });
+    return { cashCents: cashCents.toString(), heldCashCents: heldCashCents.toString(), days };
+  }
+
+  async cashStatement(tx: Prisma.TransactionClient, saveId: string, clubId: string, requestedPage: number): Promise<CashStatementDto> {
+    const where = { saveId, clubId, account: 'cash' };
+    const pageSize = 10;
+    const pageCount = Math.max(1, Math.ceil(await tx.ledgerEntry.count({ where }) / pageSize));
+    const page = Math.min(requestedPage, pageCount);
+    const entries = await tx.ledgerEntry.findMany({
+      where, orderBy: [{ gameDate: 'desc' }, { id: 'asc' }], skip: (page - 1) * pageSize, take: pageSize,
+      select: { id: true, gameDate: true, description: true, amountCents: true },
+    });
+    return { page, pageCount, entries: entries.map(({ id, gameDate, description, amountCents }) => ({
+      id, date: dateKey(gameDate), description, amountCents: amountCents.toString(),
+    })) };
+  }
+
+  async canCommit(tx: Prisma.TransactionClient, saveId: string, clubId: string, category: 'football' | 'operations', cost: bigint) {
+    const { cashCents, heldCashCents, budgets } = await readBalances(tx, saveId, clubId);
+    const budget = budgets.find((item) => item.category === category);
+    return Boolean(budget && availableBudget(budget) >= cost && cashCents - heldCashCents >= cost);
+  }
+
+  async transferFunding(tx: Prisma.TransactionClient, saveId: string, clubId: string) {
+    const { cashCents, heldCashCents, budgets } = await readBalances(tx, saveId, clubId);
+    const football = budgets.find(({ category }) => category === 'football');
+    const available = football ? availableBudget(football) : 0n;
+    const budget = available > 0n ? available : 0n;
+    const cash = cashCents - heldCashCents;
+    const purchaseLimit = cash <= 0n ? 0n : cash < budget ? cash : budget;
+    return { budget, purchaseLimit };
+  }
+
+  async commit(
+    tx: Prisma.TransactionClient,
+    item: Pick<Prisma.FinancialCommitmentUncheckedCreateInput, 'saveId' | 'clubId' | 'source' | 'description' | 'amountCents' | 'dueDate'>,
+    category: 'football' | 'operations',
+  ) {
+    const amount = BigInt(item.amountCents);
+    if (amount < 0n) await this.reserveExpense(tx, item.saveId, item.clubId, category, -amount);
+    await tx.financialCommitment.create({ data: item });
+  }
+
+  async settleDay(tx: Prisma.TransactionClient, saveId: string, gameDate: Date) {
+    const where = { saveId, paidAt: null, dueDate: { lte: gameDate } };
+    const due = await tx.financialCommitment.findMany({ where });
+    if (!due.length) return;
+    await tx.ledgerEntry.createMany({ data: due.map(({ clubId, source, description, amountCents }) => ({
+      saveId, clubId, gameDate, source: `commitment:${source}`, description, amountCents,
+    })) });
+    await tx.financialCommitment.updateMany({ where, data: { paidAt: gameDate } });
   }
 
   async overview(saveId: string, clubId: string): Promise<OverviewItem[]> {
@@ -117,8 +192,9 @@ export class FinanceService {
   private async reconcileBudgetDebt(
     tx: Prisma.TransactionClient, saveId: string, clubId: string, gameDate: Date, requestId: string, target: bigint,
   ) {
-    const { cashCents, debtCents } = await readBalances(tx, saveId, clubId);
-    const cashAvailable = cashCents > 0n ? cashCents : 0n;
+    const { cashCents, heldCashCents, debtCents } = await readBalances(tx, saveId, clubId);
+    const freeCash = cashCents - heldCashCents;
+    const cashAvailable = freeCash > 0n ? freeCash : 0n;
     const lowestDebt = debtCents - cashAvailable;
     const change = (target > lowestDebt ? target : lowestDebt) - debtCents;
     if (change !== 0n) {
@@ -158,8 +234,8 @@ export class FinanceService {
     });
     if (!plan?.nextDeposit || plan.nextDeposit > gameDate) return null;
     const amount = plan.fixedCents ?? percentageOf(plan.club.budgetBaseCents, plan.percentage ?? 0);
-    const { cashCents } = await readBalances(tx, saveId, clubId);
-    const deposited = cashCents >= amount;
+    const { cashCents, heldCashCents } = await readBalances(tx, saveId, clubId);
+    const deposited = cashCents - heldCashCents >= amount;
     if (deposited) await this.moveReserve(tx, saveId, clubId, gameDate, `monthly:${dateKey(gameDate)}`, 'Depósito mensal na reserva', amount);
     await tx.reservePlan.update({ where: { saveId_clubId: { saveId, clubId } }, data: { nextDeposit: nextMonth(gameDate) } });
     return { objective: plan.objective, amountCents: amount.toString(), deposited };
@@ -169,8 +245,8 @@ export class FinanceService {
     tx: Prisma.TransactionClient, saveId: string, clubId: string, gameDate: Date, reference: string,
     description: string, change: bigint,
   ) {
-    const { cashCents, reserveCents } = await readBalances(tx, saveId, clubId);
-    if ((change > 0n && cashCents < change) || (change < 0n && reserveCents < -change)) {
+    const { cashCents, heldCashCents, reserveCents } = await readBalances(tx, saveId, clubId);
+    if ((change > 0n && cashCents - heldCashCents < change) || (change < 0n && reserveCents < -change)) {
       throw apiError(422, 'INSUFFICIENT_FUNDS', change > 0n ? 'O caixa disponível é insuficiente.' : 'O saldo da reserva é insuficiente.');
     }
     await tx.ledgerEntry.createMany({ data: [
@@ -183,36 +259,57 @@ export class FinanceService {
     tx: Prisma.TransactionClient, saveId: string, clubId: string, gameDate: Date, requestId: string,
     category: 'football' | 'operations', amount: bigint, description: string,
   ) {
-    const { cashCents, budgets } = await readBalances(tx, saveId, clubId);
-    const budget = budgets.find((item) => item.category === category);
-    if (!budget || availableBudget(budget) < amount) throw apiError(422, 'INSUFFICIENT_BUDGET', 'Verba disponível insuficiente.');
-    if (cashCents < amount) throw apiError(422, 'INSUFFICIENT_FUNDS', 'O caixa disponível é insuficiente.');
-    await tx.budget.update({ where: { id: budget.id }, data: { committedCents: { increment: amount } } });
+    await this.reserveExpense(tx, saveId, clubId, category, amount);
     await tx.ledgerEntry.create({ data: {
       saveId, clubId, gameDate, source: `decision:${requestId}`, description, amountCents: -amount,
     } });
   }
 
-  async recordMatchday(
+  private async reserveExpense(tx: Prisma.TransactionClient, saveId: string, clubId: string, category: 'football' | 'operations', amount: bigint) {
+    const { cashCents, heldCashCents, budgets } = await readBalances(tx, saveId, clubId);
+    const budget = budgets.find((item) => item.category === category);
+    if (!budget || availableBudget(budget) < amount) throw apiError(422, 'INSUFFICIENT_BUDGET', 'Verba disponível insuficiente.');
+    if (cashCents - heldCashCents < amount) throw apiError(422, 'INSUFFICIENT_FUNDS', 'O caixa livre de compromissos é insuficiente.');
+    await tx.budget.update({ where: { id: budget.id }, data: { committedCents: { increment: amount } } });
+  }
+
+  async payMonthlyPayroll(tx: Prisma.TransactionClient, saveId: string, clubId: string, gameDate: Date): Promise<string> {
+    if (gameDate.getUTCDate() !== 1) return '0';
+
+    const monthStart = new Date(gameDate);
+    monthStart.setUTCMonth(monthStart.getUTCMonth() - 1);
+    const month = dateKey(monthStart).slice(0, 7);
+    const [staff, previousPayments] = await Promise.all([
+      tx.person.aggregate({ where: { saveId, clubId, active: true }, _sum: { weeklyWageCents: true } }),
+      tx.ledgerEntry.aggregate({
+        // Lançamentos de saves anteriores continuam no extrato e abatem a folha do mês de transição.
+        where: { saveId, clubId, account: 'cash', source: { startsWith: `payroll:${month}-` } },
+        _sum: { amountCents: true },
+      }),
+    ]);
+    const due = monthlyWage(staff._sum.weeklyWageCents ?? 0n) + (previousPayments._sum.amountCents ?? 0n);
+    if (due <= 0n) return '0';
+    await tx.ledgerEntry.create({ data: {
+      saveId, clubId, gameDate, source: `payroll:monthly:${month}`, description: 'Folha salarial mensal', amountCents: -due,
+    } });
+    return due.toString();
+  }
+
+  async recordGateReceipts(
     tx: Prisma.TransactionClient,
     saveId: string,
     clubId: string,
     gameDate: Date,
-    { payroll, homeMatches, stadiumCapacity, fanSupport }: {
-      payroll: bigint;
+    { homeMatches, stadiumCapacity, fanSupport }: {
       homeMatches: { id: string; away: { name: string } }[];
       stadiumCapacity: bigint;
       fanSupport: number;
     },
   ) {
     const gatePerGame = (stadiumCapacity * BigInt(45 + Math.floor(fanSupport / 2)) / 100n) * 4_500n;
-    const entries: Prisma.LedgerEntryCreateManyInput[] = homeMatches.map(({ id, away }) => ({
+    await tx.ledgerEntry.createMany({ data: homeMatches.map(({ id, away }) => ({
       saveId, clubId, gameDate, source: `gate:${id}`, description: `Bilheteria contra ${away.name}`, amountCents: gatePerGame,
-    }));
-    if (payroll > 0n) entries.push({
-      saveId, clubId, gameDate, source: `payroll:${dateKey(gameDate)}`, description: 'Folha de pagamento', amountCents: -payroll,
-    });
-    if (entries.length) await tx.ledgerEntry.createMany({ data: entries });
-    return { payrollCents: payroll.toString(), gateCents: (gatePerGame * BigInt(homeMatches.length)).toString() };
+    })) });
+    return (gatePerGame * BigInt(homeMatches.length)).toString();
   }
 }

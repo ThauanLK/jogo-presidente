@@ -81,17 +81,25 @@ test('processa a liga, preserva o save e confirma cada avanço uma única vez', 
   assert.equal(round.matches.length, 2);
   assert.ok(round.matches.every(({ score }) => score !== null));
   assert.ok(round.position >= 1 && round.position <= 4);
-  assert.ok(BigInt(round.payrollCents) > 0n && BigInt(round.gateCents) > 0n);
-  assert.equal(BigInt(round.cashCents), BigInt(afterFailure.cashCents) + BigInt(round.gateCents) - BigInt(round.payrollCents));
+  assert.equal(round.payrollCents, '0');
+  assert.ok(BigInt(round.gateCents) > 0n);
+  assert.equal(BigInt(round.cashCents), BigInt(afterFailure.cashCents) + BigInt(round.gateCents));
   assert.deepEqual((await saves.dashboard(owner, save.id)).lastTurn, round);
 
   day = round;
+  while (day.currentDate < '2027-01-31') day = await advance(day);
+  const closing = await advance(day);
+  assert.equal(closing.currentDate, '2027-02-01');
+  assert.equal(closing.matches.length, 0);
+  assert.equal(closing.payrollCents, '9600000');
+  assert.equal(BigInt(closing.cashCents), BigInt(day.cashCents) - 9_600_000n);
+  day = closing;
   while (day.currentDate < '2027-02-14') day = await advance(day);
   const [league] = await saves.leagues(owner, save.id);
   assert.ok(league.standings.every(({ played }) => played === 6));
   assert.ok(league.fixtures.every(({ score }) => score !== null));
   assert.equal(await db.matchResult.count(beforeRound), 12);
-  assert.equal(await db.ledgerEntry.count({ where: { saveId: save.id, source: { startsWith: 'payroll:' } } }), 6);
+  assert.equal(await db.ledgerEntry.count({ where: { saveId: save.id, source: { startsWith: 'payroll:' } } }), 1);
   assert.equal(await db.ledgerEntry.count({ where: { saveId: save.id, source: { startsWith: 'gate:' } } }), 3);
   assert.equal((await saves.dashboard(other, isolated.id)).currentDate, isolated.currentDate);
 });

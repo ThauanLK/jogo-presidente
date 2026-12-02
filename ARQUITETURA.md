@@ -140,6 +140,8 @@ Na etapa 3, `GET /api/v1/saves/{saveId}/presidency` reúne o estado exibido em F
 
 A alocação acima do orçamento autorizado gera um crédito em caixa e um lançamento de igual valor na conta de dívida do extrato. A revisão calcula o crédito adicional ou a amortização a partir do saldo devedor existente. Quando a alocação é reduzida, a amortização usa o caixa disponível e a parcela pendente permanece na dívida.
 
+Na etapa 4, Mercado e Instalações usam a mesma transação de decisão para negociar jogadores e aprovar obras. As despesas confirmadas comprometem verba e caixa até a liquidação. A projeção agrupa esses compromissos por data e inclui receitas de vendas acordadas. No avanço, o jogo registra os lançamentos, efetiva as transferências e aplica os níveis das obras antes de simular as partidas. O Calendário preserva a exibição dos jogos do time principal, e os demais prazos aparecem nos módulos responsáveis.
+
 ### Avanço do calendário
 
 `POST /api/v1/saves/{saveId}/turns/advance` inclui a data esperada, a revisão esperada e a chave de idempotência. A data exibida indica o último dia cujo processamento automático foi concluído. Entre avanços, o jogador toma decisões com base nesse estado. O comando processa o dia civil seguinte em uma transação por save.

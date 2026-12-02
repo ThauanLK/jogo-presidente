@@ -59,6 +59,10 @@ model Club {
   standings    StakeholderStanding[]
   entries      CompetitionEntry[]
   reservePlan  ReservePlan?
+  commitments FinancialCommitment[]
+  delegation  DelegationPolicy?
+  managedOffers TransferOffer[] @relation("ManagedClub")
+  rivalOffers   TransferOffer[] @relation("Counterparty")
 
   @@unique([saveId, id])
 }
@@ -73,7 +77,12 @@ model Person {
   skill    Int
   active   Boolean @default(true)
   weeklyWageCents BigInt @default(800000)
+  position        String? @db.VarChar(24)
+  marketValueCents BigInt?
+  reports         ScoutingReport[]
+  offers          TransferOffer[]
 
+  @@unique([saveId, id])
   @@index([saveId, clubId])
 }
 
@@ -124,7 +133,12 @@ model ScoutingReport {
   club       Club   @relation(fields: [saveId, clubId], references: [saveId, id], onDelete: Cascade)
   playerName String @db.VarChar(100)
   notes      String @db.VarChar(240)
+  playerId   String? @db.Uuid
+  player     Person? @relation(fields: [saveId, playerId], references: [saveId, id], onDelete: Cascade)
+  readyOn    DateTime? @db.Date
+  observedOn DateTime? @db.Date
 
+  @@unique([saveId, clubId, playerId])
   @@index([saveId, clubId])
 }
 
@@ -136,8 +150,71 @@ model Facility {
   name   String @db.VarChar(100)
   kind   String @db.VarChar(40)
   level  Int    @default(1)
+  projects CapitalProject[]
 
+  @@unique([saveId, id])
   @@unique([saveId, clubId, kind])
+}
+
+model FinancialCommitment {
+  id          String   @id @default(uuid()) @db.Uuid
+  saveId      String   @db.Uuid
+  clubId      String   @db.Uuid
+  club        Club     @relation(fields: [saveId, clubId], references: [saveId, id], onDelete: Cascade)
+  source      String   @db.VarChar(100)
+  description String   @db.VarChar(160)
+  amountCents BigInt
+  dueDate     DateTime @db.Date
+  paidAt      DateTime? @db.Date
+
+  @@unique([saveId, clubId, source])
+  @@index([saveId, clubId, paidAt, dueDate])
+}
+
+model DelegationPolicy {
+  saveId      String @db.Uuid
+  clubId      String @db.Uuid
+  club        Club   @relation(fields: [saveId, clubId], references: [saveId, id], onDelete: Cascade)
+  maxFeeCents BigInt
+
+  @@id([saveId, clubId])
+}
+
+model TransferOffer {
+  id             String   @id @default(uuid()) @db.Uuid
+  saveId         String   @db.Uuid
+  clubId         String   @db.Uuid
+  club           Club     @relation("ManagedClub", fields: [saveId, clubId], references: [saveId, id], onDelete: Cascade)
+  counterpartyId String   @db.Uuid
+  counterparty   Club     @relation("Counterparty", fields: [saveId, counterpartyId], references: [saveId, id], onDelete: Cascade)
+  playerId       String   @db.Uuid
+  player         Person   @relation(fields: [saveId, playerId], references: [saveId, id], onDelete: Cascade)
+  direction      String   @db.VarChar(4)
+  status         String   @db.VarChar(12)
+  proposedCents  BigInt
+  priceCents     BigInt
+  createdOn      DateTime @db.Date
+  expiresOn      DateTime @db.Date
+  effectiveOn    DateTime? @db.Date
+
+  @@index([saveId, clubId, status, effectiveOn])
+}
+
+model CapitalProject {
+  id          String   @id @default(uuid()) @db.Uuid
+  saveId      String   @db.Uuid
+  facilityId  String   @db.Uuid
+  facility    Facility @relation(fields: [saveId, facilityId], references: [saveId, id], onDelete: Cascade)
+  targetLevel Int
+  stageKey    String?  @db.VarChar(40)
+  addedSeats  Int      @default(0)
+  costCents   BigInt
+  startedOn   DateTime @db.Date
+  dueDate     DateTime @db.Date
+  completedOn DateTime? @db.Date
+
+  @@index([saveId, completedOn, dueDate])
+  @@unique([saveId, facilityId, targetLevel, stageKey], map: "CapitalProject_stage_per_level")
 }
 
 model CompetitionEdition {

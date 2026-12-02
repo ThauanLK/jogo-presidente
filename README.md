@@ -4,10 +4,10 @@ Jogo web de gestão de futebol. A interface Next.js encaminha operações autent
 
 ## Executar com Docker Compose
 
-Para uma configuração nova, copie `.env.example` para `.env`.
+Na primeira configuração, crie o `.env` a partir do exemplo. Nas próximas execuções, use o `.env` existente.
 
 ```bash
-cp .env.example .env
+test -f .env || cp .env.example .env
 ```
 
 Gere um segredo com `openssl rand -hex 32` e preencha `JWT_SECRET` no `.env`. Use uma senha de banco com caracteres seguros para URL, pois o Compose monta a string de conexão a partir de `POSTGRES_PASSWORD`.
@@ -87,7 +87,7 @@ O comando usa `APP_ORIGIN` de `apps/web/.env.local` e busca os valores ausentes 
 
 Abra um jogo salvo e clique em **Avançar dia** em **Visão geral** ou **Calendário**. Cada clique processa um dia. A primeira rodada da Liga Regional acontece em 10 de janeiro de 2027. A liga tem quatro clubes e seis rodadas, com jogos de ida e volta.
 
-**Competições** mostra a classificação e os placares. O **Calendário** lista os jogos do time principal. A **Caixa de Entrada** reúne as mensagens do clube, com filtros por categoria e prioridade. O contador do menu diminui ao abrir uma mensagem. Em dia de rodada, **Finanças** registra o pagamento semanal e, nos jogos em casa, a receita de bilheteria. A **Visão geral** mostra o resumo do último dia processado.
+**Competições** mostra a classificação e os placares. O **Calendário** lista os jogos do time principal. A **Caixa de Entrada** reúne as mensagens do clube, com filtros por categoria e prioridade. O contador do menu diminui ao abrir uma mensagem. **Finanças** registra a bilheteria em cada jogo em casa e paga a folha do mês anterior no dia 1. A **Visão geral** mostra o resumo do último dia processado.
 
 Em desenvolvimento local, rode `npm run db:deploy -w @jogo/api` antes de abrir a alfa. A migração acrescenta a liga aos jogos já existentes. A temporada jogável termina na sexta rodada.
 
@@ -100,6 +100,14 @@ Defina um objetivo para a reserva e escolha um depósito mensal fixo ou um perce
 Contrate o treinador em **Clube**, revise a meta da liga em **Competições** antes da primeira partida e responda à torcida ao abrir a solicitação na **Caixa de Entrada**. A contratação altera a força e a folha da equipe. As rodadas repercutem na torcida e no conselho, que avalia a meta ao fim da liga.
 
 A **Visão geral** mostra a última decisão, a reserva, o apoio da torcida e a confiança do conselho. O histórico no módulo correspondente detalha os efeitos no caixa, no orçamento e nas relações.
+
+### Mercado e instalações
+
+Em **Mercado**, solicite um relatório para conhecer a força, o salário e a avaliação de um jogador de outro clube. O relatório chega em dois dias de jogo. As janelas vão de 1 a 31 de janeiro e de 1 a 31 de julho. Dentro delas, faça propostas de compra ou venda e responda às contrapropostas. Os campos de valor são formatados em reais durante a digitação. A verba restante da categoria **Transferências**, em **Finanças**, limita as compras e a alçada do diretor. O teto de compra também respeita o caixa livre de compromissos. Um acordo confirmado muda o vínculo do jogador no dia seguinte do jogo.
+
+Em **Instalações**, abra as áreas do plano do estádio para consultar as intervenções e aprovar uma etapa de cada vez, em qualquer ordem. Cada aprovação compromete a verba de Operações daquela etapa. Na entrega ocorre o pagamento e os novos lugares entram em uso. O estádio sobe de nível após a entrega das sete áreas. A opção de aprovar o pacote completo aparece antes da primeira aprovação do ciclo. A ampliação do CT melhora a força usada nas partidas. A **Caixa de Entrada** comunica os relatórios, acordos e entregas.
+
+Em **Finanças**, abra **Ver extrato do caixa** para conferir as entradas e saídas já registradas, por data. A **Projeção de caixa** mostra as transferências e obras confirmadas por data, o saldo projetado e o caixa livre após descontar despesas já assumidas. A migração da etapa 4 inclui jogadores dos clubes adversários nos saves anteriores.
 
 ## Roadmap
 

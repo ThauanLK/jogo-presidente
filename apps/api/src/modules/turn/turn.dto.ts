@@ -61,6 +61,9 @@ export class TurnSummaryDto {
 
   @ApiPropertyOptional({ type: ReserveDepositDto })
   reserveDeposit?: ReserveDepositDto;
+
+  @ApiPropertyOptional({ type: String, isArray: true })
+  activities?: string[];
 }
 
 export function savedTurn(summary: Prisma.JsonValue): TurnSummaryDto {

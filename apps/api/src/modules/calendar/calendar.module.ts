@@ -39,7 +39,7 @@ export class CalendarService {
     const where = { saveId, dueDate: gameDate, completedAt: null };
     const items = await tx.scheduledItem.findMany({ where, orderBy: [{ priority: 'asc' }, { id: 'asc' }] });
     if (items.length) await tx.scheduledItem.updateMany({ where, data: { completedAt: gameDate } });
-    return items.map(({ title }) => title);
+    return items.filter(({ kind }) => !['Observação', 'Transferência', 'Obra'].includes(kind)).map(({ title }) => title);
   }
 }
 

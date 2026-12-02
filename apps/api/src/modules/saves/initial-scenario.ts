@@ -1,6 +1,7 @@
 import type { Prisma } from '../../generated/prisma/client';
 import { createSupportersDecision } from '../events/supporters-decision';
 import { budgetCategories, percentageOf, type BudgetPercentages } from '../finance/domain/budget';
+import { rivalPlayers } from '../market/scenario-players';
 
 const openingDate = new Date('2027-01-04T00:00:00Z');
 const firstMeetingDate = new Date('2027-01-06T00:00:00Z');
@@ -18,7 +19,7 @@ export async function createInitialScenario(tx: Prisma.TransactionClient, saveId
       { saveId, name: 'Esportivo Horizonte', city: 'Bela Vista' },
       { saveId, name: 'Ferroviário do Cedro', city: 'Vale do Cedro' },
     ],
-    select: { id: true },
+    select: { id: true, name: true },
   });
   const edition = await tx.competitionEdition.create({
     data: { saveId, name: 'Liga Regional', season: openingDate.getUTCFullYear() },
@@ -32,7 +33,10 @@ export async function createInitialScenario(tx: Prisma.TransactionClient, saveId
   await tx.person.createMany({ data: [
     { ...clubKey, name: 'Elisa Monteiro', role: 'Treinadora', skill: 68 },
     { ...clubKey, name: 'Rafael Nogueira', role: 'Diretor de futebol', skill: 64 },
-    { ...clubKey, name: 'Caio Duarte', role: 'Capitão do elenco', skill: 71 },
+    { ...clubKey, name: 'Caio Duarte', role: 'Capitão do elenco', skill: 71, position: 'Meia', marketValueCents: 13_500_000n },
+    ...rivalPlayers.map(({ club: rival, ...player }) => ({
+      ...player, saveId, role: 'Jogador', clubId: rivals.find(({ name }) => name === rival)!.id,
+    })),
   ] });
   await tx.budget.createMany({ data: budgetCategories.map((category) => ({
     ...clubKey, category, percentage: openingAllocations[category],

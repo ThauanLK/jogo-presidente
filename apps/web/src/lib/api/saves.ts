@@ -1,5 +1,5 @@
 import 'server-only';
-import type { Dashboard, Inbox, League, MessageCategory, OverviewArea, OverviewItem, Presidency, SaveSummary } from '@jogo/api-client';
+import type { CashProjection, CashStatement, Dashboard, FacilitiesManagement, Inbox, League, Market, MessageCategory, OverviewArea, OverviewItem, Presidency, SaveSummary } from '@jogo/api-client';
 import { notFound, redirect } from 'next/navigation';
 import { cache } from 'react';
 import { requireToken } from '@/lib/session/session';
@@ -30,6 +30,11 @@ export const getOverview = (saveId: string, area: OverviewArea) =>
 export const getLeagues = (saveId: string) => readSaveData<League[]>(`/saves/${encodeURIComponent(saveId)}/competitions`);
 
 export const getPresidency = (saveId: string) => readSaveData<Presidency>(`/saves/${encodeURIComponent(saveId)}/presidency`);
+export const getMarket = (saveId: string) => readSaveData<Market>(`/saves/${encodeURIComponent(saveId)}/market`);
+export const getFacilities = (saveId: string) => readSaveData<FacilitiesManagement>(`/saves/${encodeURIComponent(saveId)}/facilities`);
+export const getCashProjection = (saveId: string) => readSaveData<CashProjection>(`/saves/${encodeURIComponent(saveId)}/cash-projection`);
+export const getCashStatement = (saveId: string, page: number) =>
+  readSaveData<CashStatement>(`/saves/${encodeURIComponent(saveId)}/cash-statement?page=${page}`);
 
 export function getInbox(saveId: string, category: MessageCategory | undefined, page: number) {
   const params = new URLSearchParams({ page: String(page) });

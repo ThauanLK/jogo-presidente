@@ -5,10 +5,14 @@ import { AdvanceDay } from '@/features/saves/advance-day';
 import { areas } from '@/features/saves/areas';
 import { LeagueTable } from '@/features/saves/league-table';
 import { CoachManagement, FinanceManagement, ObjectiveManagement } from '@/features/saves/contextual-management';
-import { getDashboard, getLeagues, getOverview, getPresidency } from '@/lib/api/saves';
+import { CashProjectionPanel } from '@/features/saves/cash-projection';
+import { CashStatementPanel } from '@/features/saves/cash-statement';
+import { FacilityManagement } from '@/features/saves/facilities-management';
+import { MarketManagement } from '@/features/saves/market-management';
+import { getCashProjection, getCashStatement, getDashboard, getFacilities, getLeagues, getMarket, getOverview, getPresidency } from '@/lib/api/saves';
 import { gameDate, money } from '@/lib/format';
 
-type AreaPageProps = { params: Promise<{ saveId: string; area: string }> };
+type AreaPageProps = { params: Promise<{ saveId: string; area: string }>; searchParams: Promise<{ pagina?: string | string[] }> };
 
 export async function generateMetadata({ params }: AreaPageProps) {
   const { area } = await params;
@@ -25,11 +29,33 @@ function ItemValue({ value, valueKind }: OverviewItem) {
   }
 }
 
-export default async function AreaPage({ params }: AreaPageProps) {
+export default async function AreaPage({ params, searchParams }: AreaPageProps) {
   const { saveId, area: slug } = await params;
   if (slug === 'eventos') redirect(`/saves/${encodeURIComponent(saveId)}/caixa-de-entrada`);
   const area = areas.find((item) => item.slug === slug);
   if (!area) notFound();
+  if (slug === 'mercado') return <><h1>{area.title}</h1><MarketManagement saveId={saveId} market={await getMarket(saveId)} /></>;
+  if (slug === 'instalacoes') return <><h1>{area.title}</h1><FacilityManagement saveId={saveId} management={await getFacilities(saveId)} /></>;
+  if (slug === 'financas') {
+    const { pagina } = await searchParams;
+    const requestedPage = typeof pagina === 'string' ? Number(pagina) : 1;
+    const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+    const [state, projection, statement] = await Promise.all([
+      getPresidency(saveId), getCashProjection(saveId), getCashStatement(saveId, page),
+    ]);
+    return (
+      <>
+        <h1>{area.title}</h1>
+        <nav className="flex flex-wrap gap-x-5 gap-y-2" aria-label="Nesta página">
+          <a className="text-link" href="#extrato-do-caixa">Ver extrato do caixa</a>
+          <a className="text-link" href="#orcamento">Ir para alocação do orçamento</a>
+        </nav>
+        <CashProjectionPanel projection={projection} />
+        <CashStatementPanel statement={statement} />
+        <FinanceManagement saveId={saveId} state={state} />
+      </>
+    );
+  }
   if (slug === 'competicoes') {
     const [leagues, state] = await Promise.all([getLeagues(saveId), getPresidency(saveId)]);
     return (
@@ -45,7 +71,7 @@ export default async function AreaPage({ params }: AreaPageProps) {
   const [items, save, presidency] = await Promise.all([
     getOverview(saveId, area.slug),
     slug === 'calendario' ? getDashboard(saveId) : null,
-    slug === 'financas' || slug === 'clube' ? getPresidency(saveId) : null,
+    slug === 'clube' ? getPresidency(saveId) : null,
   ]);
 
   return (
@@ -57,7 +83,6 @@ export default async function AreaPage({ params }: AreaPageProps) {
         </div>
         {save && <AdvanceDay key={`${save.id}:${save.revision}`} save={save} requestId={randomUUID()} />}
       </div>
-      {presidency && slug === 'financas' && <FinanceManagement saveId={saveId} state={presidency} />}
       {presidency && slug === 'clube' && <CoachManagement saveId={saveId} state={presidency} />}
       <div className="panel area-panel">
         {items.length === 0 ? <p className="muted">{area.empty}</p> : (

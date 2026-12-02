@@ -24,7 +24,8 @@ export default async function DashboardPage({ params }: { params: Promise<{ save
       </div>
       <dl className="metrics-grid">
         <div className="panel stack metric">
-          <dt>Caixa disponível</dt><dd>{money(save.cashCents)}</dd>
+          <dt>Caixa atual</dt><dd>{money(save.cashCents)}</dd>
+          {save.heldCashCents !== '0' && <dd className="muted !text-sm">{money((BigInt(save.cashCents) - BigInt(save.heldCashCents)).toString())} livres</dd>}
         </div>
         <div className="panel stack metric">
           <dt>Verba para transferências</dt><dd>{money(save.footballBudgetCents)}</dd>

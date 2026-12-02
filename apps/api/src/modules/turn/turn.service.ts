@@ -10,6 +10,7 @@ import { addDays } from '../competitions/league';
 import { EventsService } from '../events/events.module';
 import { FacilitiesService } from '../facilities/facilities.module';
 import { FinanceService } from '../finance/application/finance.service';
+import { MarketService } from '../market/market.module';
 import { StakeholdersService } from '../stakeholders/stakeholders.module';
 import { savedTurn, type AdvanceTurnDto, type TurnSummaryDto } from './turn.dto';
 
@@ -25,6 +26,7 @@ export class TurnService {
     private readonly facilities: FacilitiesService,
     private readonly finance: FinanceService,
     private readonly stakeholders: StakeholdersService,
+    private readonly market: MarketService,
   ) {}
 
   advance(ownerId: string, saveId: string, requestId: string, command: AdvanceTurnDto): Promise<TurnSummaryDto> {
@@ -49,18 +51,22 @@ export class TurnService {
 
       const gameDate = addDays(previousDate, 1);
       const clubId = managedClub(save).id;
+      await this.finance.settleDay(tx, saveId, gameDate);
+      const payrollCents = await this.finance.payMonthlyPayroll(tx, saveId, clubId, gameDate);
+      const activityNotes = [...await this.market.processDay(tx, saveId, clubId, gameDate), ...await this.facilities.processDay(tx, saveId, gameDate)];
       const reserveDeposit = await this.finance.processReserveDeposit(tx, saveId, clubId, gameDate);
-      const { strengths, weeklyPayrollCents } = await this.club.turnInputs(tx, saveId, clubId);
+      const { strengths } = await this.club.turnInputs(tx, saveId);
       const { matches, position, targetPosition, seasonFinished } = await this.competitions.playDay(tx, save, clubId, gameDate, strengths);
       const commitments = await this.calendar.completeDay(tx, saveId, gameDate);
-      const finances = matches.length ? await this.matchdayFinances(tx, saveId, clubId, gameDate, matches, weeklyPayrollCents) :
-        { payrollCents: '0', gateCents: '0' };
+      const homeMatches = matches.filter(({ home }) => home.id === clubId);
+      const gateCents = homeMatches.length ? await this.matchdayGate(tx, saveId, clubId, gameDate, homeMatches) : '0';
       const balances = await this.finance.dashboard(tx, saveId, clubId);
       const revision = save.revision + 1;
       const summary: TurnSummaryDto = {
         previousDate: dateKey(previousDate), currentDate: dateKey(gameDate), revision, matches, commitments, position,
-        ...finances, cashCents: balances.cashCents,
+        payrollCents, gateCents, cashCents: balances.cashCents,
         ...(reserveDeposit ? { reserveDeposit } : {}),
+        ...(activityNotes.length ? { activities: activityNotes.map(({ message }) => message) } : {}),
       };
       const clubMatch = matches.find(({ home, away }) => home.id === clubId || away.id === clubId);
       if ((clubMatch?.score || seasonFinished) && position !== null && targetPosition !== null) {
@@ -74,7 +80,7 @@ export class TurnService {
         };
       }
 
-      await this.events.recordDay(tx, saveId, gameDate, this.dayNotes(summary));
+      await this.events.recordDay(tx, saveId, gameDate, [...activityNotes, ...this.dayNotes(summary)]);
       await tx.gameClock.update({ where: { saveId }, data: { currentDate: gameDate } });
       await tx.gameSave.update({ where: { id: saveId }, data: { revision } });
       await tx.turnAdvance.create({ data: {
@@ -84,21 +90,19 @@ export class TurnService {
     }, { isolationLevel: 'ReadCommitted' });
   }
 
-  private async matchdayFinances(
+  private async matchdayGate(
     tx: Prisma.TransactionClient,
     saveId: string,
     clubId: string,
     gameDate: Date,
-    matches: TurnSummaryDto['matches'],
-    payroll: bigint,
+    homeMatches: TurnSummaryDto['matches'],
   ) {
     const [stadiumCapacity, supporters] = await Promise.all([
       this.facilities.stadiumCapacity(tx, saveId, clubId),
       tx.stakeholderStanding.findUnique({ where: { saveId_clubId_group: { saveId, clubId, group: 'Torcida' } } }),
     ]);
-    return this.finance.recordMatchday(tx, saveId, clubId, gameDate, {
-      payroll, stadiumCapacity, fanSupport: supporters?.rating ?? 0,
-      homeMatches: matches.filter(({ home }) => home.id === clubId),
+    return this.finance.recordGateReceipts(tx, saveId, clubId, gameDate, {
+      stadiumCapacity, fanSupport: supporters?.rating ?? 0, homeMatches,
     });
   }
 
@@ -120,7 +124,7 @@ export class TurnService {
       });
     }
     if (payrollCents !== '0') notes.push({
-      type: 'finance.payroll', title: 'Folha de pagamento', message: 'Os salários da semana foram lançados em Finanças.',
+      type: 'finance.payroll', title: 'Folha salarial mensal', message: 'Os salários do mês anterior foram lançados no extrato do caixa.',
     });
     if (gateCents !== '0') notes.push({
       type: 'finance.gate', title: 'Receita de bilheteria', message: 'A renda da partida em casa foi lançada em Finanças.',

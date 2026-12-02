@@ -4,7 +4,7 @@ import { IsIn, IsInt, IsObject, IsString, IsUUID, Length, Matches, Max, Min, Val
 import type { Prisma } from '../../generated/prisma/client';
 import { budgetCategories } from '../finance/domain/budget';
 
-const decisions = ['budget', 'reserve', 'coach', 'objective', 'event'] as const;
+const decisions = ['budget', 'reserve', 'coach', 'objective', 'event', 'market', 'facility'] as const;
 
 class BudgetPercentagesDto {
   @ApiProperty({ minimum: 0, maximum: 100 }) @IsInt() @Min(0) @Max(100) football!: number;
@@ -29,7 +29,7 @@ export class PresidentialCommandDto {
   @Length(1, 40)
   choice!: string;
 
-  @ApiPropertyOptional({ description: 'Valor em centavos para a reserva de valor fixo ou o resgate.' })
+  @ApiPropertyOptional({ description: 'Valor em centavos da movimentação ou proposta.' })
   @ValidateIf((_command, value) => value !== undefined)
   @IsString()
   @Matches(/^[1-9]\d{0,11}$/)
@@ -57,6 +57,11 @@ export class PresidentialCommandDto {
   @ValidateIf((_command, value) => value !== undefined)
   @IsUUID('4')
   eventId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'Jogador, proposta ou instalação alvo da ação.' })
+  @ValidateIf((_command, value) => value !== undefined)
+  @IsUUID('4')
+  entityId?: string;
 }
 
 export class DecisionSummaryDto {
@@ -85,6 +90,7 @@ export function savedDecision(summary: Prisma.JsonValue, fingerprint?: string): 
 
 class PresidencyBalancesDto {
   @ApiProperty() cashCents!: string;
+  @ApiProperty() heldCashCents!: string;
   @ApiProperty() reserveCents!: string;
   @ApiProperty() debtCents!: string;
   @ApiProperty() footballBudgetCents!: string;
@@ -117,6 +123,7 @@ class CoachDto {
   @ApiProperty() name!: string;
   @ApiProperty() skill!: number;
   @ApiProperty() weeklyWageCents!: string;
+  @ApiProperty() monthlyWageCents!: string;
 }
 
 class CoachCandidateDto extends CoachDto {
