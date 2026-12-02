@@ -12,11 +12,13 @@ export interface Fixture {
   gameDate: Date;
   home: LeagueClub;
   away: LeagueClub;
+  phase?: 'Semifinal' | 'Final';
 }
 
 export interface Score {
   homeGoals: number;
   awayGoals: number;
+  shootoutWinnerId?: string | null;
 }
 
 interface OfficialScore extends Score {
@@ -34,14 +36,14 @@ function compareClubs(left: LeagueClub, right: LeagueClub): number {
   return left.name.localeCompare(right.name, 'pt-BR') || left.id.localeCompare(right.id);
 }
 
-export function leagueSchedule(editionId: string, season: number, clubs: LeagueClub[]): Fixture[] {
+export function leagueSchedule(editionId: string, season: number, clubs: LeagueClub[], opensOn?: Date | null): Fixture[] {
   if (clubs.length < 2) return [];
   const rotation: (LeagueClub | null)[] = [...clubs].sort((left, right) =>
     Number(right.isManaged) - Number(left.isManaged) || compareClubs(left, right),
   );
   if (rotation.length % 2) rotation.push(null);
   const rounds = rotation.length - 1;
-  const openingDate = new Date(Date.UTC(season, 0, 10));
+  const openingDate = opensOn ?? new Date(Date.UTC(season, 0, 10));
   const firstLeg: Fixture[] = [];
 
   for (let week = 0; week < rounds; week++) {

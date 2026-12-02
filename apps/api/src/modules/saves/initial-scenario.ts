@@ -1,4 +1,8 @@
 import type { Prisma } from '../../generated/prisma/client';
+import { generateAcademy } from '../club/academy';
+import { yearEnd } from '../club/player-contracts';
+import { fillScenarioRosters } from '../club/scenario-roster';
+import { createOpeningStructure } from '../competitions/opening-structure';
 import { createSupportersDecision } from '../events/supporters-decision';
 import { budgetCategories, percentageOf, type BudgetPercentages } from '../finance/domain/budget';
 import { rivalPlayers } from '../market/scenario-players';
@@ -9,7 +13,7 @@ const openingDay = new Date('2027-01-10T00:00:00Z');
 const budgetBaseCents = 145_000_000n;
 const openingAllocations: BudgetPercentages = { football: 20, operations: 60, salaries: 15, reserve: 5 };
 
-export async function createInitialScenario(tx: Prisma.TransactionClient, saveId: string) {
+export async function createInitialScenario(tx: Prisma.TransactionClient, saveId: string, seed: string) {
   const club = await tx.club.create({
     data: { saveId, name: 'União do Vale', city: 'Santa Aurora', isManaged: true, budgetBaseCents },
   });
@@ -30,7 +34,7 @@ export async function createInitialScenario(tx: Prisma.TransactionClient, saveId
     saveId, clubId, editionId: edition.id,
   })) });
   await tx.gameClock.create({ data: { saveId, currentDate: openingDate } });
-  await tx.person.createMany({ data: [
+  const people = await tx.person.createManyAndReturn({ data: [
     { ...clubKey, name: 'Elisa Monteiro', role: 'Treinadora', skill: 68 },
     { ...clubKey, name: 'Rafael Nogueira', role: 'Diretor de futebol', skill: 64 },
     { ...clubKey, name: 'Caio Duarte', role: 'Capitão do elenco', skill: 71, position: 'Meia', marketValueCents: 13_500_000n },
@@ -38,6 +42,14 @@ export async function createInitialScenario(tx: Prisma.TransactionClient, saveId
       ...player, saveId, role: 'Jogador', clubId: rivals.find(({ name }) => name === rival)!.id,
     })),
   ] });
+  await tx.playerContract.createMany({
+    data: people.filter(({ position }) => position !== null).map(({ id, clubId, weeklyWageCents }) => ({
+      saveId, playerId: id, clubId, weeklyWageCents, startsOn: openingDate, endsOn: yearEnd(openingDate), autoRenew: true,
+    })),
+  });
+  await fillScenarioRosters(tx, saveId, [club, ...rivals].map(({ id }) => id), openingDate);
+  await createOpeningStructure(tx, saveId, openingDate.getUTCFullYear(), openingDate);
+  await generateAcademy(tx, saveId, club.id, seed, openingDate);
   await tx.budget.createMany({ data: budgetCategories.map((category) => ({
     ...clubKey, category, percentage: openingAllocations[category],
     allocatedCents: percentageOf(budgetBaseCents, openingAllocations[category]),

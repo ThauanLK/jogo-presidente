@@ -24,11 +24,13 @@ model GameSave {
   name           String                @db.VarChar(80)
   seed           String                @db.Uuid
   rulesetVersion Int                   @default(1)
+  expandedWorld  Boolean               @default(false)
   revision       Int                   @default(0)
   createdAt      DateTime              @default(now())
   clock          GameClock?
   clubs          Club[]
   competitions   CompetitionEdition[]
+  seasons        Season[]
   events         GameEvent[]
   calendar       ScheduledItem[]
   turns          TurnAdvance[]
@@ -41,6 +43,16 @@ model GameClock {
   saveId      String   @id @db.Uuid
   save        GameSave @relation(fields: [saveId], references: [id], onDelete: Cascade)
   currentDate DateTime @db.Date
+}
+
+model Season {
+  saveId   String   @db.Uuid
+  save     GameSave @relation(fields: [saveId], references: [id], onDelete: Cascade)
+  year     Int
+  startsOn DateTime @db.Date
+  closedOn DateTime? @db.Date
+
+  @@id([saveId, year])
 }
 
 model Club {
@@ -63,8 +75,16 @@ model Club {
   delegation  DelegationPolicy?
   managedOffers TransferOffer[] @relation("ManagedClub")
   rivalOffers   TransferOffer[] @relation("Counterparty")
+  loansGranted  PlayerLoan[] @relation("LoanOrigin")
+  loansReceived PlayerLoan[] @relation("LoanDestination")
+  international Boolean @default(false)
+  careerKey String? @db.VarChar(24)
+  contracts PlayerContract[]
+  sponsorships SponsorshipAgreement[]
+  supporterProgram SupporterProgram?
 
   @@unique([saveId, id])
+  @@unique([saveId, careerKey])
 }
 
 model Person {
@@ -79,11 +99,120 @@ model Person {
   weeklyWageCents BigInt @default(800000)
   position        String? @db.VarChar(24)
   marketValueCents BigInt?
+  academyJoinedOn DateTime? @db.Date
+  academyPromotedOn DateTime? @db.Date
+  technique Int?
+  fitness Int?
   reports         ScoutingReport[]
   offers          TransferOffer[]
+  loans           PlayerLoan[]
+  contracts PlayerContract[]
+  academyStats AcademySeasonStat[]
 
   @@unique([saveId, id])
   @@index([saveId, clubId])
+  @@index([saveId, name, id])
+}
+
+model PlayerContract {
+  id        String @id @default(uuid()) @db.Uuid
+  saveId    String @db.Uuid
+  playerId  String @db.Uuid
+  clubId    String @db.Uuid
+  player    Person @relation(fields: [saveId, playerId], references: [saveId, id], onDelete: Cascade)
+  club      Club @relation(fields: [saveId, clubId], references: [saveId, id], onDelete: Cascade)
+  startsOn  DateTime @db.Date
+  endsOn    DateTime @db.Date
+  closedOn  DateTime? @db.Date
+  endReason String? @db.VarChar(16)
+  autoRenew Boolean @default(false)
+  weeklyWageCents BigInt
+  loans PlayerLoan[]
+
+  @@unique([saveId, id])
+  @@index([saveId, clubId, endsOn])
+  @@index([saveId, playerId, startsOn])
+}
+
+model PlayerLoan {
+  id            String @id @default(uuid()) @db.Uuid
+  saveId        String @db.Uuid
+  playerId      String @db.Uuid
+  player        Person @relation(fields: [saveId, playerId], references: [saveId, id], onDelete: Cascade)
+  contractId    String @db.Uuid
+  contract      PlayerContract @relation(fields: [saveId, contractId], references: [saveId, id], onDelete: Cascade)
+  originId      String @db.Uuid
+  origin        Club @relation("LoanOrigin", fields: [saveId, originId], references: [saveId, id], onDelete: Cascade)
+  destinationId String @db.Uuid
+  destination   Club @relation("LoanDestination", fields: [saveId, destinationId], references: [saveId, id], onDelete: Cascade)
+  startsOn      DateTime @db.Date
+  returnsOn     DateTime @db.Date
+  returnedOn    DateTime? @db.Date
+  feeCents      BigInt
+  appearances   Int @default(0)
+  wins          Int @default(0)
+  draws         Int @default(0)
+  ratingTotal   Int @default(0)
+
+  @@index([saveId, returnedOn, returnsOn])
+  @@index([saveId, playerId, startsOn])
+}
+
+model AcademySeasonStat {
+  saveId      String @db.Uuid
+  playerId    String @db.Uuid
+  player      Person @relation(fields: [saveId, playerId], references: [saveId, id], onDelete: Cascade)
+  season      Int
+  appearances Int @default(0)
+  goals       Int @default(0)
+  assists     Int @default(0)
+  initialSkill Int
+  finalSkill   Int
+  technique    Int
+  fitness      Int
+
+  @@id([saveId, playerId, season])
+}
+
+model SponsorshipAgreement {
+  id String @id @default(uuid()) @db.Uuid
+  saveId String @db.Uuid
+  clubId String @db.Uuid
+  club Club @relation(fields: [saveId, clubId], references: [saveId, id], onDelete: Cascade)
+  sponsorKey String @db.VarChar(24)
+  sponsorName String @db.VarChar(80)
+  season Int
+  status String @db.VarChar(16)
+  monthlyCents BigInt
+  startsOn DateTime? @db.Date
+  endsOn DateTime? @db.Date
+  closedOn DateTime? @db.Date
+
+  @@index([saveId, clubId, season])
+}
+
+model SupporterProgram {
+  saveId String @db.Uuid
+  clubId String @db.Uuid
+  club Club @relation(fields: [saveId, clubId], references: [saveId, id], onDelete: Cascade)
+  plan String @db.VarChar(16)
+  members Int
+  history SupporterProgramMonth[]
+
+  @@id([saveId, clubId])
+}
+
+model SupporterProgramMonth {
+  saveId String @db.Uuid
+  clubId String @db.Uuid
+  month DateTime @db.Date
+  program SupporterProgram @relation(fields: [saveId, clubId], references: [saveId, clubId], onDelete: Cascade)
+  plan String @db.VarChar(16)
+  members Int
+  revenueCents BigInt
+  expenseCents BigInt
+
+  @@id([saveId, clubId, month])
 }
 
 model Budget {
@@ -223,6 +352,8 @@ model CompetitionEdition {
   save    GameSave           @relation(fields: [saveId], references: [id], onDelete: Cascade)
   name    String             @db.VarChar(100)
   season  Int
+  kind    String @default("league") @db.VarChar(20)
+  opensOn DateTime? @db.Date
   entries CompetitionEntry[]
   results MatchResult[]
 
@@ -234,6 +365,7 @@ model CompetitionEntry {
   saveId    String             @db.Uuid
   editionId String             @db.Uuid
   clubId    String             @db.Uuid
+  seed      Int?
   edition   CompetitionEdition @relation(fields: [saveId, editionId], references: [saveId, id], onDelete: Cascade)
   club      Club               @relation(fields: [saveId, clubId], references: [saveId, id], onDelete: Cascade)
   homeResults MatchResult[]    @relation("HomeEntry")
@@ -255,6 +387,7 @@ model MatchResult {
   homeStrength Int
   awayStrength Int
   rulesetVersion Int
+  shootoutWinnerId String? @db.Uuid
   edition      CompetitionEdition @relation(fields: [saveId, editionId], references: [saveId, id], onDelete: Cascade)
   home         CompetitionEntry   @relation("HomeEntry", fields: [saveId, editionId, homeClubId], references: [saveId, editionId, clubId], onDelete: Cascade)
   away         CompetitionEntry   @relation("AwayEntry", fields: [saveId, editionId, awayClubId], references: [saveId, editionId, clubId], onDelete: Cascade)

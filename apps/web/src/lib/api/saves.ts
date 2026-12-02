@@ -1,5 +1,5 @@
 import 'server-only';
-import type { CashProjection, CashStatement, Dashboard, FacilitiesManagement, Inbox, League, Market, MessageCategory, OverviewArea, OverviewItem, Presidency, SaveSummary } from '@jogo/api-client';
+import type { CareerClub, CashProjection, CashStatement, CommercialManagement, Dashboard, Economy, FacilitiesManagement, Inbox, League, Market, MessageCategory, OverviewArea, OverviewItem, Presidency, SaveSummary } from '@jogo/api-client';
 import { notFound, redirect } from 'next/navigation';
 import { cache } from 'react';
 import { requireToken } from '@/lib/session/session';
@@ -27,10 +27,16 @@ export const getDashboard = cache((saveId: string) =>
 export const getOverview = (saveId: string, area: OverviewArea) =>
   readSaveData<OverviewItem[]>(`/saves/${encodeURIComponent(saveId)}/overview/${encodeURIComponent(area)}`);
 
-export const getLeagues = (saveId: string) => readSaveData<League[]>(`/saves/${encodeURIComponent(saveId)}/competitions`);
+export const getCompetitionSeasons = (saveId: string) => readSaveData<number[]>(`/saves/${encodeURIComponent(saveId)}/competitions/seasons`);
+export const getLeagues = (saveId: string, season?: number) =>
+  readSaveData<League[]>(`/saves/${encodeURIComponent(saveId)}/competitions${season === undefined ? '' : `?season=${season}`}`);
 
 export const getPresidency = (saveId: string) => readSaveData<Presidency>(`/saves/${encodeURIComponent(saveId)}/presidency`);
-export const getMarket = (saveId: string) => readSaveData<Market>(`/saves/${encodeURIComponent(saveId)}/market`);
+export const getMarket = (saveId: string, page: number, search: string) =>
+  readSaveData<Market>(`/saves/${encodeURIComponent(saveId)}/market?${new URLSearchParams({ page: String(page), q: search })}`);
+export const getCareerClub = (saveId: string) => readSaveData<CareerClub>(`/saves/${encodeURIComponent(saveId)}/career-club`);
+export const getCommercial = (saveId: string) => readSaveData<CommercialManagement>(`/saves/${encodeURIComponent(saveId)}/commercial`);
+export const getEconomy = (saveId: string) => readSaveData<Economy>(`/saves/${encodeURIComponent(saveId)}/economy`);
 export const getFacilities = (saveId: string) => readSaveData<FacilitiesManagement>(`/saves/${encodeURIComponent(saveId)}/facilities`);
 export const getCashProjection = (saveId: string) => readSaveData<CashProjection>(`/saves/${encodeURIComponent(saveId)}/cash-projection`);
 export const getCashStatement = (saveId: string, page: number) =>

@@ -36,6 +36,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MetricsController_snapshot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/register": {
         parameters: {
             query?: never;
@@ -116,6 +132,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/saves/{saveId}/competitions/seasons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SavesController_competitionSeasons"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/saves/{saveId}/overview/{area}": {
         parameters: {
             query?: never;
@@ -164,6 +196,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/saves/{saveId}/career-club": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ManagementController_readCareerClub"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/saves/{saveId}/commercial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ManagementController_readCommercial"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/saves/{saveId}/market": {
         parameters: {
             query?: never;
@@ -204,6 +268,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["ManagementController_readCashProjection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/saves/{saveId}/economy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ManagementController_readEconomy"];
         put?: never;
         post?: never;
         delete?: never;
@@ -329,7 +409,7 @@ export interface components {
             fanChange: number;
             boardChange: number;
             /** @enum {string} */
-            action?: "budget" | "reserve" | "coach" | "objective" | "event" | "market" | "facility";
+            action?: "budget" | "reserve" | "coach" | "objective" | "event" | "market" | "facility" | "contract" | "academy" | "sponsor" | "membership";
             salaryBudgetChangeCents?: string;
             reserveBudgetChangeCents?: string;
             debtChangeCents?: string;
@@ -348,10 +428,14 @@ export interface components {
         ScoreDto: {
             homeGoals: number;
             awayGoals: number;
+            /** Format: uuid */
+            shootoutWinnerId?: string | null;
         };
         FixtureDto: {
             id: string;
             round: number;
+            /** @enum {string} */
+            phase?: "Semifinal" | "Final";
             /** Format: date */
             gameDate: string;
             home: components["schemas"]["LeagueClubDto"];
@@ -439,6 +523,10 @@ export interface components {
             id: string;
             name: string;
             season: number;
+            /** @enum {string} */
+            kind: "league" | "second-division" | "third-division" | "national" | "continental" | "atlantic" | "intercontinental";
+            participants: components["schemas"]["LeagueClubDto"][];
+            champion: components["schemas"]["LeagueClubDto"] | null;
             standings: components["schemas"]["LeagueStandingDto"][];
             fixtures: components["schemas"]["FixtureDto"][];
         };
@@ -488,6 +576,110 @@ export interface components {
             /** Format: date-time */
             readAt: string;
         };
+        PlayerTermDto: {
+            /** Format: uuid */
+            id: string;
+            clubName: string;
+            /** Format: date */
+            startsOn: string;
+            /** Format: date */
+            endsOn: string;
+            /** Format: date */
+            closedOn: string | null;
+            endReason: string | null;
+            autoRenew: boolean;
+            monthlyWageCents: string;
+        };
+        AcademySeasonDto: {
+            season: number;
+            appearances: number;
+            goals: number;
+            assists: number;
+            initialSkill: number;
+            finalSkill: number;
+            technique: number;
+            fitness: number;
+        };
+        CareerPlayerDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            position: string;
+            skill: number;
+            technique: number | null;
+            fitness: number | null;
+            /** @enum {string} */
+            status: "academy" | "professional" | "transferred" | "released" | "loaned-in" | "loaned-out";
+            /** Format: date */
+            loanReturnsOn: string | null;
+            /** Format: date */
+            joinedOn: string | null;
+            /** Format: date */
+            promotedOn: string | null;
+            canPromote: boolean;
+            canRenew: boolean;
+            /** Format: uuid */
+            contractId: string | null;
+            contracts: components["schemas"]["PlayerTermDto"][];
+            academyStats: components["schemas"]["AcademySeasonDto"][];
+        };
+        CareerClubDto: {
+            revision: number;
+            players: components["schemas"]["CareerPlayerDto"][];
+        };
+        SponsorDto: {
+            name: string;
+            monthlyCents: string;
+            /** Format: date */
+            endsOn: string;
+            canRenew: boolean;
+        };
+        SponsorOfferDto: {
+            key: string;
+            name: string;
+            monthlyCents: string;
+            negotiated: boolean;
+        };
+        SponsorTermDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            status: string;
+            monthlyCents: string;
+            /** Format: date */
+            startsOn: string;
+            /** Format: date */
+            endsOn: string;
+            /** Format: date */
+            closedOn: string | null;
+        };
+        MembershipOfferDto: {
+            key: string;
+            name: string;
+            feeCents: string;
+        };
+        MembershipMonthDto: {
+            /** Format: date */
+            month: string;
+            plan: string;
+            members: number;
+            revenueCents: string;
+            expenseCents: string;
+        };
+        CommercialManagementDto: {
+            revision: number;
+            sponsor: components["schemas"]["SponsorDto"] | null;
+            offers: components["schemas"]["SponsorOfferDto"][];
+            sponsorshipHistory: components["schemas"]["SponsorTermDto"][];
+            plan: string | null;
+            members: number;
+            plans: components["schemas"]["MembershipOfferDto"][];
+            membershipHistory: components["schemas"]["MembershipMonthDto"][];
+        };
+        LoanQuoteDto: {
+            duration: number;
+            feeCents: string;
+        };
         MarketPlayerDto: {
             /** Format: uuid */
             id: string;
@@ -496,6 +688,8 @@ export interface components {
             position: string;
             ownPlayer: boolean;
             inNegotiation: boolean;
+            onLoan: boolean;
+            loanOptions: components["schemas"]["LoanQuoteDto"][];
             /** @enum {string} */
             scouting: "unseen" | "pending" | "ready";
             /** Format: date */
@@ -521,6 +715,24 @@ export interface components {
             /** Format: date */
             effectiveOn: string | null;
         };
+        PlayerLoanDto: {
+            /** Format: uuid */
+            id: string;
+            playerName: string;
+            origin: string;
+            destination: string;
+            /** Format: date */
+            startsOn: string;
+            /** Format: date */
+            returnsOn: string;
+            /** Format: date */
+            returnedOn: string | null;
+            feeCents: string;
+            appearances: number;
+            wins: number;
+            draws: number;
+            averageRating: number | null;
+        };
         MarketDto: {
             revision: number;
             windowOpen: boolean;
@@ -537,6 +749,9 @@ export interface components {
             effectiveDelegatedLimitCents: string;
             players: components["schemas"]["MarketPlayerDto"][];
             offers: components["schemas"]["TransferOfferDto"][];
+            loans: components["schemas"]["PlayerLoanDto"][];
+            page: number;
+            pageCount: number;
         };
         ProjectQuoteDto: {
             targetLevel: number;
@@ -615,6 +830,14 @@ export interface components {
             cashCents: string;
             heldCashCents: string;
             days: components["schemas"]["CashFlowDayDto"][];
+        };
+        EconomyDto: {
+            season: number;
+            incomeCents: string;
+            expensesCents: string;
+            payrollCents: string;
+            gateCents: string;
+            sponsorshipCents: string;
         };
         CashStatementEntryDto: {
             /** Format: uuid */
@@ -709,7 +932,7 @@ export interface components {
         PresidentialCommandDto: {
             expectedRevision: number;
             /** @enum {string} */
-            action: "budget" | "reserve" | "coach" | "objective" | "event" | "market" | "facility";
+            action: "budget" | "reserve" | "coach" | "objective" | "event" | "market" | "facility" | "contract" | "academy" | "sponsor" | "membership";
             choice: string;
             /** @description Valor em centavos da movimentação ou proposta. */
             amountCents?: string;
@@ -721,7 +944,7 @@ export interface components {
             eventId?: string;
             /**
              * Format: uuid
-             * @description Jogador, proposta ou instalação alvo da ação.
+             * @description Atleta, proposta ou instalação alvo da ação.
              */
             entityId?: string;
         };
@@ -752,6 +975,23 @@ export interface operations {
         };
     };
     HealthController_ready: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MetricsController_snapshot: {
         parameters: {
             query?: never;
             header?: never;
@@ -879,7 +1119,9 @@ export interface operations {
     };
     SavesController_leagues: {
         parameters: {
-            query?: never;
+            query?: {
+                season?: number;
+            };
             header?: never;
             path: {
                 saveId: string;
@@ -894,6 +1136,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LeagueDto"][];
+                };
+            };
+        };
+    };
+    SavesController_competitionSeasons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                saveId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": number[];
                 };
             };
         };
@@ -966,9 +1229,54 @@ export interface operations {
             };
         };
     };
-    ManagementController_readMarket: {
+    ManagementController_readCareerClub: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                saveId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CareerClubDto"];
+                };
+            };
+        };
+    };
+    ManagementController_readCommercial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                saveId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommercialManagementDto"];
+                };
+            };
+        };
+    };
+    ManagementController_readMarket: {
+        parameters: {
+            query?: {
+                q?: string;
+                page?: number;
+            };
             header?: never;
             path: {
                 saveId: string;
@@ -1025,6 +1333,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CashProjectionDto"];
+                };
+            };
+        };
+    };
+    ManagementController_readEconomy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                saveId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EconomyDto"];
                 };
             };
         };

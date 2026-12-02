@@ -1,44 +1,117 @@
-## 5. Progressão de Temporada
+# Melhorias de Interface e Funcionalidades
+
+## 1. Gestão de Elenco
 
 ### Objetivo
-Permitir a continuidade do modo carreira entre temporadas, mantendo a evolução esportiva e financeira do clube, aplicando automaticamente as regras das competições e preservando todo o histórico acumulado.
+Melhorar a organização e usabilidade da tela de elenco, facilitando a consulta e gerenciamento dos jogadores.
 
-### Funcionalidades
-
-#### 5.1 Virada de Temporada
-- Encerrar a temporada atual e iniciar a próxima.
-- Atualizar competições conforme calendário.
-- Gerar nova temporada mantendo os dados persistentes do clube.
-
-#### 5.2 Contratos
-- Renovação de contratos próximos do vencimento.
-- Expiração automática de contratos encerrados.
-- Liberação de jogadores sem vínculo contratual.
-- Registro do histórico contratual dos atletas.
-
-#### 5.3 Competições
-- Promoção e rebaixamento conforme regulamento.
-- Classificação para torneios nacionais e continentais.
-- Atualização automática das tabelas e participantes da próxima edição.
-
-#### 5.4 Gestão do Clube
-- Renovação e negociação de patrocínios.
-- Atualização das receitas e despesas.
-- Evolução do programa de sócio-torcedor.
-- Manutenção do caixa e histórico financeiro.
-
-#### 5.5 Categorias de Base
-- Geração e formação de novos atletas.
-- Evolução gradual dos atributos dos jogadores.
-- Registro de estatísticas e histórico individual.
-- Promoção de jogadores ao elenco profissional.
+### Melhorias
+- Adicionar opções de ordenação do elenco:
+  - Nome
+  - Idade
+  - Overall
+  - Potencial
+  - Salário
+  - Valor de mercado
+  - Posição
+  - Status contratual
+- Avaliar a criação de uma nova aba dedicada para filtros e organização avançada.
+- Melhorar a visualização dos atributos e informações dos jogadores.
 
 ### Critérios de Aceitação
+- O usuário consegue alterar a ordenação do elenco sem recarregar a tela.
+- Os critérios de ordenação permanecem consistentes em todas as visualizações do elenco.
 
-- Ao finalizar uma temporada, o sistema deve iniciar a próxima sem perda de dados.
-- Contratos devem ser renovados ou encerrados automaticamente conforme suas regras.
-- Promoções e rebaixamentos devem respeitar o regulamento da competição.
-- O histórico esportivo e financeiro do clube deve permanecer disponível entre temporadas.
-- Jogadores da base devem evoluir ao longo do tempo.
-- Um jogador promovido ao elenco principal deve manter atributos, estatísticas e histórico acumulados.
-- Após duas ou mais temporadas, todas as informações do clube devem permanecer consistentes e persistentes.
+---
+
+## 2. Categorias de Base
+
+### Objetivo
+Separar o gerenciamento da base do elenco principal.
+
+### Melhorias
+- Criar uma aba exclusiva para as categorias de base.
+- Exibir jogadores em formação separadamente do elenco profissional.
+- Exibir informações de desenvolvimento, potencial e idade.
+- Facilitar a promoção de atletas ao elenco principal.
+
+### Critérios de Aceitação
+- Os jogadores da base não aparecem misturados ao elenco principal.
+- A promoção para o profissional pode ser realizada diretamente pela aba da base.
+
+---
+
+## 3. Sistema de Decisões
+
+### Objetivo
+Tornar os impactos das decisões mais transparentes e menos poluídos visualmente.
+
+### Melhorias
+- Remover a exibição antecipada de modificadores como "+2" ou valores equivalentes antes da confirmação da decisão.
+- Permitir que os impactos sejam percebidos pelas consequências e reações do sistema.
+- Manter a independência entre reações da torcida e do conselho administrativo.
+
+### Critérios de Aceitação
+- O usuário não visualiza bônus ou penalidades numéricas antes da escolha.
+- Torcida e conselho reagem de forma independente às decisões tomadas.
+
+---
+
+## 4. Mercado de Transferências
+
+### Objetivo
+Tornar a navegação do mercado mais intuitiva e organizada.
+
+### Melhorias
+- Reformular a navegação geral da área de mercado.
+- Separar visualmente:
+  - Jogadores observados
+  - Jogadores disponíveis para compra
+  - Lista de transferências
+  - Empréstimos
+  - Negociações em andamento
+- Melhorar os filtros de busca.
+
+### Critérios de Aceitação
+- O usuário encontra rapidamente cada seção do mercado.
+- As negociações ativas ficam facilmente acessíveis.
+
+---
+
+## 5. Renovação Contratual
+
+### Objetivo
+Dar maior controle ao usuário sobre renovações automáticas.
+
+### Melhorias
+- Implementar cláusula de renovação automática durante a negociação de contratos.
+- Quando a cláusula for acionada, exibir um pop-up de renegociação.
+- Permitir revisar:
+  - Duração do novo contrato
+  - Salário
+  - Bonificações
+  - Cláusulas adicionais
+
+### Critérios de Aceitação
+- Contratos com renovação automática geram um evento de renegociação.
+- O usuário pode aceitar, recusar ou renegociar os novos termos.
+
+---
+
+## 6. Empréstimos de Jogadores
+
+### Objetivo
+Expandir as opções de empréstimo para aumentar as possibilidades de desenvolvimento dos atletas.
+
+### Melhorias
+- Implementar diferentes períodos de empréstimo:
+  - 1 mês
+  - 6 meses
+  - 1 temporada
+- Permitir acompanhamento do desempenho do jogador emprestado.
+- Garantir retorno automático ao término do vínculo.
+
+### Critérios de Aceitação
+- O período de empréstimo pode ser definido durante a negociação.
+- O jogador retorna automaticamente ao clube ao final do contrato de empréstimo.
+- O histórico e as estatísticas do atleta permanecem preservados.

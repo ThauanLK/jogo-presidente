@@ -5,13 +5,17 @@ import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../persistence/prisma.service';
 import { currentDate, dateKey, managedClub, SaveAccess } from '../../persistence/save-access';
 import { ClubService, coachCandidates } from '../club/club.module';
+import { AcademyService } from '../club/academy';
+import { PlayerContracts } from '../club/player-contracts';
 import { CompetitionsService } from '../competitions/competitions.module';
 import { EventsService } from '../events/events.module';
 import { FacilitiesService } from '../facilities/facilities.module';
 import { FinanceService } from '../finance/application/finance.service';
+import { CommercialService } from '../finance/application/commercial';
 import { budgetCategories } from '../finance/domain/budget';
 import { monthlyWage } from '../finance/domain/payroll';
 import { MarketService } from '../market/market.module';
+import { loanDurations, LoansService, type LoanDuration } from '../market/loans';
 import { StakeholdersService } from '../stakeholders/stakeholders.module';
 import { savedDecision, type DecisionSummaryDto, type PresidencyDto, type PresidentialCommandDto } from './presidency.dto';
 
@@ -42,7 +46,11 @@ export class PresidencyService {
     private readonly stakeholders: StakeholdersService,
     private readonly events: EventsService,
     private readonly market: MarketService,
+    private readonly loans: LoansService,
     private readonly facilities: FacilitiesService,
+    private readonly contracts: PlayerContracts,
+    private readonly academy: AcademyService,
+    private readonly commercial: CommercialService,
   ) {}
 
   read(ownerId: string, saveId: string): Promise<PresidencyDto> {
@@ -114,7 +122,8 @@ export class PresidencyService {
       };
       const withdrawn = command.action === 'reserve' && command.choice === 'withdraw';
       const borrowed = BigInt(summary.debtChangeCents ?? '0') > 0n;
-      await this.events.recordDay(tx, saveId, gameDate, [{
+      const news = await this.stakeholders.decisionNews(tx, saveId, clubId, command.action, BigInt(summary.debtChangeCents ?? '0'));
+      await this.events.recordDay(tx, saveId, gameDate, [...news, {
         type: withdrawn ? 'finance.reserve-withdrawn' : `presidency.${command.action}`, title: action.title, message: action.message,
         ...(withdrawn || borrowed ? { priority: withdrawn ? 2 : 1 } : {}),
       }, ...(withdrawn ? [
@@ -132,14 +141,39 @@ export class PresidencyService {
   private async apply({ tx, saveId, clubId, gameDate, requestId }: DecisionContext, command: PresidentialCommandDto) {
     if ((command.action === 'event') !== (command.eventId !== undefined)) throw invalidDecision();
     if (command.action !== 'budget' && command.allocations !== undefined) throw invalidDecision();
-    if (command.action !== 'market' && command.action !== 'facility' && command.entityId !== undefined) throw invalidDecision();
+    if (!['market', 'facility', 'contract', 'academy'].includes(command.action) && command.entityId !== undefined) throw invalidDecision();
     if (command.action !== 'reserve' && (command.percentage !== undefined || command.purpose !== undefined ||
       (command.action !== 'market' && command.amountCents !== undefined))) {
       throw invalidDecision();
     }
     switch (command.action) {
-      case 'market':
+      case 'contract': {
+        if (!command.entityId || !['renew', 'enable-renewal', 'disable-renewal'].includes(command.choice)) throw invalidDecision();
+        const message = await this.contracts.decide(tx, saveId, clubId, command.entityId, gameDate, command.choice);
+        return { title: 'Contrato de atleta', message, fanChange: 0, boardChange: 0 };
+      }
+      case 'academy': {
+        if (!command.entityId || command.choice !== 'promote') throw invalidDecision();
+        const message = await this.academy.promote(tx, saveId, clubId, command.entityId, gameDate);
+        return { title: 'Atleta promovido', message, fanChange: 0, boardChange: 0 };
+      }
+      case 'sponsor': {
+        const message = await this.commercial.decideSponsor(tx, saveId, clubId, gameDate, command.choice);
+        return { title: 'Decisão de patrocínio', message, fanChange: 0, boardChange: 0 };
+      }
+      case 'membership': {
+        const message = await this.commercial.decideMembership(tx, saveId, clubId, command.choice);
+        return { title: 'Plano de sócio-torcedor', message, fanChange: 0, boardChange: 0 };
+      }
+      case 'market': {
+        const duration = loanDurations.find((days) => command.choice === `loan-${days}`) as LoanDuration | undefined;
+        if (duration) {
+          if (!command.entityId || command.amountCents !== undefined) throw invalidDecision();
+          const message = await this.loans.start(tx, saveId, clubId, command.entityId, gameDate, duration, requestId);
+          return { title: 'Empréstimo registrado', message, fanChange: 0, boardChange: 0 };
+        }
         return this.manageMarket(tx, saveId, clubId, gameDate, command);
+      }
       case 'facility': {
         if (!command.entityId || (command.choice !== 'expand' && !command.choice.startsWith('stage:'))) throw invalidDecision();
         const stageKey = command.choice === 'expand' ? undefined : command.choice.slice('stage:'.length);

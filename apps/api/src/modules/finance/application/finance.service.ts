@@ -21,6 +21,70 @@ const accountLabels: Record<string, string> = { cash: 'Caixa', reserve: 'Reserva
 export class FinanceService {
   constructor(private readonly db: PrismaService) {}
 
+  async economy(tx: Prisma.TransactionClient, saveId: string, clubId: string, season: number) {
+    const [totals] = await tx.$queryRaw<{
+      income: string; expenses: string; payroll: string; gates: string; sponsorships: string;
+    }[]>`
+      SELECT COALESCE(SUM("amountCents") FILTER (WHERE "amountCents" > 0), 0)::text AS income,
+             COALESCE(-SUM("amountCents") FILTER (WHERE "amountCents" < 0), 0)::text AS expenses,
+             COALESCE(-SUM("amountCents") FILTER (WHERE source LIKE 'payroll:%'), 0)::text AS payroll,
+             COALESCE(SUM("amountCents") FILTER (WHERE source LIKE 'gate:%'), 0)::text AS gates,
+             COALESCE(SUM("amountCents") FILTER (WHERE source LIKE 'sponsor:%'), 0)::text AS sponsorships
+      FROM "LedgerEntry"
+      WHERE "saveId" = ${saveId}::uuid AND "clubId" = ${clubId}::uuid AND account = 'cash'
+        AND "gameDate" >= make_date(${season}::int,1,1) AND "gameDate" < make_date(${season + 1}::int,1,1)
+        AND source <> 'opening-balance' AND source NOT LIKE 'reserve:%' AND source NOT LIKE 'budget-debt:%'
+    `;
+    return { season, incomeCents: totals.income, expensesCents: totals.expenses,
+      payrollCents: totals.payroll, gateCents: totals.gates, sponsorshipCents: totals.sponsorships };
+  }
+
+  async openSeason(tx: Prisma.TransactionClient, saveId: string, clubId: string) {
+    const key = { saveId, clubId };
+    const pending = await tx.financialCommitment.findMany({
+      where: { ...key, paidAt: null, amountCents: { lt: 0n } }, select: { source: true, amountCents: true },
+    });
+    for (const [category, prefix] of [['football', 'transfer:'], ['operations', 'work:']]) {
+      const committedCents = pending.reduce((total, { source, amountCents }) => source.startsWith(prefix) ? total - amountCents : total, 0n);
+      await tx.budget.updateMany({ where: { ...key, category }, data: { committedCents } });
+    }
+  }
+
+  async recordCupPrize(tx: Prisma.TransactionClient, saveId: string, clubId: string, gameDate: Date, kind: string) {
+    const prizes: Record<string, { amount: bigint; label: string }> = {
+      national: { amount: 6_000_000n, label: 'Copa Nacional' },
+      continental: { amount: 12_000_000n, label: 'Copa Continental' },
+      atlantic: { amount: 7_500_000n, label: 'Copa Atlântica' },
+      intercontinental: { amount: 5_000_000n, label: 'Desafio Intercontinental' },
+    };
+    const prize = prizes[kind];
+    if (!prize) return;
+    await tx.ledgerEntry.create({ data: {
+      saveId, clubId, gameDate, source: `cup-prize:${kind}:${gameDate.getUTCFullYear()}`,
+      description: `Premiação da competição · ${prize.label}`, amountCents: prize.amount,
+    } });
+  }
+
+  async recordDivisionRights(tx: Prisma.TransactionClient, saveId: string, clubId: string, gameDate: Date, division?: string) {
+    const amount = division === 'league' ? 40_000_000n : division === 'second-division' ? 26_000_000n : division === 'third-division' ? 16_000_000n : 0n;
+    if (amount === 0n) return;
+    await tx.ledgerEntry.create({ data: {
+      saveId, clubId, gameDate, source: `division-rights:${gameDate.getUTCFullYear()}`,
+      description: 'Cota anual de transmissão da divisão', amountCents: amount,
+    } });
+  }
+
+  async recordMaintenance(tx: Prisma.TransactionClient, saveId: string, clubId: string, gameDate: Date) {
+    if (gameDate.getUTCDate() !== 1 || gameDate.getUTCFullYear() < 2028) return;
+    const facilities = await tx.facility.findMany({ where: { saveId, clubId }, select: { kind: true, level: true } });
+    const cost = facilities.reduce((total, { kind, level }) => total + BigInt(level) * (kind === 'Estádio' ? 300_000n : 100_000n), 0n);
+    if (cost === 0n) return;
+    await tx.ledgerEntry.create({ data: {
+      saveId, clubId, gameDate, source: `maintenance:${dateKey(gameDate).slice(0, 7)}`,
+      description: 'Manutenção mensal das instalações', amountCents: -cost,
+    } });
+  }
+
   async dashboard(db: Prisma.TransactionClient, saveId: string, clubId: string) {
     const { cashCents, reserveCents, debtCents, heldCashCents, budgets } = await readBalances(db, saveId, clubId);
     const football = budgets.find(({ category }) => category === 'football');
@@ -280,7 +344,13 @@ export class FinanceService {
     monthStart.setUTCMonth(monthStart.getUTCMonth() - 1);
     const month = dateKey(monthStart).slice(0, 7);
     const [staff, previousPayments] = await Promise.all([
-      tx.person.aggregate({ where: { saveId, clubId, active: true }, _sum: { weeklyWageCents: true } }),
+      tx.person.aggregate({
+        where: { saveId, active: true, OR: [
+          { clubId, loans: { none: { returnedOn: null } } },
+          { loans: { some: { originId: clubId, returnedOn: null } } },
+        ] },
+        _sum: { weeklyWageCents: true },
+      }),
       tx.ledgerEntry.aggregate({
         // Lançamentos de saves anteriores continuam no extrato e abatem a folha do mês de transição.
         where: { saveId, clubId, account: 'cash', source: { startsWith: `payroll:${month}-` } },

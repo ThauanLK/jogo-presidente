@@ -5,12 +5,14 @@ import type { Prisma, TransferOffer } from '../../generated/prisma/client';
 import { PrismaService } from '../../persistence/prisma.service';
 import { dateKey } from '../../persistence/save-access';
 import { ClubModule, ClubService } from '../club/club.module';
+import { academyRole } from '../club/academy';
 import { addDays } from '../competitions/league';
 import type { EventsService } from '../events/events.module';
 import { FinanceService } from '../finance/application/finance.service';
 import { monthlyWage } from '../finance/domain/payroll';
 import { FinanceModule } from '../finance/finance.module';
 import type { MarketDto, TransferStatus } from './market.dto';
+import { loanDurations, loanFee, LoansService } from './loans';
 import { transferWindow } from './transfer-window';
 
 type Notes = Parameters<EventsService['recordDay']>[3];
@@ -26,15 +28,31 @@ function requireOpenWindow(date: Date) {
 export class MarketService {
   constructor(private readonly db: PrismaService, private readonly finance: FinanceService, private readonly club: ClubService) {}
 
-  async view(tx: Prisma.TransactionClient, saveId: string, clubId: string, date: Date, revision: number): Promise<MarketDto> {
+  async view(tx: Prisma.TransactionClient, saveId: string, clubId: string, date: Date, revision: number,
+    filter?: { page: number; search: string }): Promise<MarketDto> {
     const where = { saveId, clubId };
-    const [players, reports, active, history, delegation, funding] = await Promise.all([
-      tx.person.findMany({ where: { saveId, active: true, position: { not: null } }, include: { club: { select: { name: true } } }, orderBy: { name: 'asc' } }),
+    const professionals = { saveId, active: true, position: { not: null }, role: { not: academyRole } };
+    const foreign = { ...professionals, clubId: { not: clubId } };
+    const match = filter?.search ? { contains: filter.search, mode: 'insensitive' as const } : undefined;
+    const searched = match ? { ...foreign, OR: [{ name: match }, { position: match }, { club: { name: match } }] } : foreign;
+    const include = {
+      club: { select: { name: true } }, contracts: { where: { closedOn: null }, select: { endsOn: true }, take: 1 },
+      loans: { where: { returnedOn: null }, select: { id: true }, take: 1 },
+    } satisfies Prisma.PersonInclude;
+    const orderBy = [{ name: 'asc' }, { id: 'asc' }] satisfies Prisma.PersonOrderByWithRelationInput[];
+    const pageCount = filter ? Math.max(1, Math.ceil(await tx.person.count({ where: searched }) / 20)) : 1;
+    const page = Math.min(filter?.page ?? 1, pageCount);
+    const [ownPlayers, prospects, reports, active, history, delegation, funding, loans] = await Promise.all([
+      tx.person.findMany({ where: { ...professionals, clubId }, include, orderBy }),
+      tx.person.findMany({ where: searched, include, orderBy, ...(filter ? { skip: (page - 1) * 20, take: 20 } : {}) }),
       tx.scoutingReport.findMany({ where }),
       tx.transferOffer.findMany({ where: { ...where, status: { in: openStatuses } }, include: { player: true, counterparty: true }, orderBy: [{ createdOn: 'desc' }, { id: 'asc' }] }),
       tx.transferOffer.findMany({ where: { ...where, status: { notIn: openStatuses } }, include: { player: true, counterparty: true }, orderBy: [{ createdOn: 'desc' }, { id: 'asc' }], take: 20 }),
       tx.delegationPolicy.findUnique({ where: { saveId_clubId: where } }),
       this.finance.transferFunding(tx, saveId, clubId),
+      tx.playerLoan.findMany({ where: { saveId, OR: [{ originId: clubId }, { destinationId: clubId }] },
+        include: { player: { select: { name: true } }, origin: { select: { name: true } }, destination: { select: { name: true } } },
+        orderBy: [{ startsOn: 'desc' }, { id: 'asc' }] }),
     ]);
     const byPlayer = new Map(reports.map((report) => [report.playerId, report]));
     const negotiating = new Set(active.map(({ playerId }) => playerId));
@@ -46,12 +64,19 @@ export class MarketService {
       delegatedLimitCents: delegatedLimit.toString(), transferBudgetCents: funding.budget.toString(),
       purchaseLimitCents: funding.purchaseLimit.toString(),
       effectiveDelegatedLimitCents: (delegatedLimit < funding.purchaseLimit ? delegatedLimit : funding.purchaseLimit).toString(),
-      players: players.map((player) => {
+      page, pageCount,
+      players: [...ownPlayers, ...prospects].map((player) => {
         const report = byPlayer.get(player.id);
         const ownPlayer = player.clubId === clubId;
         const known = ownPlayer || Boolean(report?.observedOn);
+        const onLoan = player.loans.length > 0;
+        const term = player.contracts[0];
+        const loanOptions = known && !onLoan && term && player.marketValueCents && !negotiating.has(player.id)
+          ? loanDurations.filter((duration) => addDays(date, duration) <= addDays(term.endsOn, 1))
+            .map((duration) => ({ duration, feeCents: loanFee(player.marketValueCents!, duration).toString() })) : [];
         return {
           id: player.id, name: player.name, clubName: player.club.name, position: player.position!, ownPlayer, inNegotiation: negotiating.has(player.id),
+          onLoan, loanOptions,
           scouting: known ? 'ready' : report ? 'pending' : 'unseen', readyOn: report?.readyOn ? dateKey(report.readyOn) : null,
           skill: known ? player.skill : null, marketValueCents: known ? player.marketValueCents!.toString() : null,
           weeklyWageCents: known ? player.weeklyWageCents.toString() : null,
@@ -63,11 +88,16 @@ export class MarketService {
         proposedCents: proposedCents.toString(), priceCents: priceCents.toString(), expiresOn: dateKey(expiresOn),
         effectiveOn: effectiveOn ? dateKey(effectiveOn) : null,
       })),
+      loans: loans.map(({ id, player, origin, destination, startsOn, returnsOn, returnedOn, feeCents, appearances, wins, draws, ratingTotal }) => ({
+        id, playerName: player.name, origin: origin.name, destination: destination.name, startsOn: dateKey(startsOn), returnsOn: dateKey(returnsOn),
+        returnedOn: returnedOn ? dateKey(returnedOn) : null, feeCents: feeCents.toString(), appearances, wins, draws,
+        averageRating: appearances ? ratingTotal / appearances / 10 : null,
+      })),
     };
   }
 
   async scout(tx: Prisma.TransactionClient, saveId: string, clubId: string, playerId: string, gameDate: Date) {
-    const player = await tx.person.findFirst({ where: { saveId, id: playerId, clubId: { not: clubId }, active: true, position: { not: null } } });
+    const player = await tx.person.findFirst({ where: { saveId, id: playerId, clubId: { not: clubId }, active: true, position: { not: null }, role: { not: academyRole } } });
     if (!player) throw apiError(404, 'PLAYER_NOT_FOUND', 'Jogador de outro clube não encontrado neste save.');
     const key = { saveId, clubId, playerId };
     if (await tx.scoutingReport.findUnique({ where: { saveId_clubId_playerId: key } })) {
@@ -92,9 +122,12 @@ export class MarketService {
 
   async propose(tx: Prisma.TransactionClient, saveId: string, clubId: string, gameDate: Date, playerId: string, direction: 'buy' | 'sell', amount: bigint) {
     const closesOn = requireOpenWindow(gameDate);
-    const player = await tx.person.findFirst({ where: { saveId, id: playerId, active: true, position: { not: null } } });
+    const player = await tx.person.findFirst({ where: { saveId, id: playerId, active: true, position: { not: null }, role: { not: academyRole } } });
     if (!player?.marketValueCents || (direction === 'sell') !== (player.clubId === clubId)) {
       throw apiError(404, 'PLAYER_NOT_FOUND', 'Jogador indisponível para esta negociação.');
+    }
+    if (await tx.playerLoan.count({ where: { saveId, playerId, returnedOn: null } })) {
+      throw apiError(409, 'LOAN_PLAYER_BUSY', 'Aguarde o retorno do atleta para negociá-lo em definitivo.');
     }
     if (await tx.transferOffer.findFirst({ where: { saveId, playerId, status: { in: openStatuses } } })) {
       throw apiError(409, 'TRANSFER_ALREADY_OPEN', 'O jogador já tem uma negociação em andamento.');
@@ -165,7 +198,7 @@ export class MarketService {
     });
     for (const deal of deals) {
       const buy = deal.direction === 'buy';
-      await this.club.transferPlayer(tx, saveId, deal.playerId, buy ? deal.counterpartyId : clubId, buy ? clubId : deal.counterpartyId);
+      await this.club.transferPlayer(tx, saveId, deal.playerId, buy ? deal.counterpartyId : clubId, buy ? clubId : deal.counterpartyId, gameDate);
       await tx.transferOffer.update({ where: { id: deal.id }, data: { status: 'completed' } });
       notes.push({ type: 'market.completed', title: buy ? 'Jogador contratado' : 'Venda concluída',
         message: `${deal.player.name} ${buy ? 'foi inscrito no elenco' : 'foi transferido ao comprador'}. O valor foi lançado em Finanças.`, priority: 1 });
@@ -194,5 +227,5 @@ export class MarketService {
   }
 }
 
-@Module({ imports: [ClubModule, FinanceModule], providers: [MarketService], exports: [MarketService] })
+@Module({ imports: [ClubModule, FinanceModule], providers: [MarketService, LoansService], exports: [MarketService, LoansService] })
 export class MarketModule {}

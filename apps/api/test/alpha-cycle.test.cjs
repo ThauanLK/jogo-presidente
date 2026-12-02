@@ -28,6 +28,19 @@ test('processa a liga, preserva o save e confirma cada avanço uma única vez', 
   const [owner, other] = users;
   const save = await saves.create(owner, 'Alfa');
   const isolated = await saves.create(other, 'Outro mandato');
+  const club = await db.club.findFirstOrThrow({ where: { saveId: save.id, isManaged: true } });
+  const roster = await db.person.groupBy({
+    by: ['position'], where: { saveId: save.id, clubId: club.id, active: true, position: { not: null }, role: { not: 'Atleta da base' } },
+    _count: { _all: true },
+  });
+  assert.deepEqual(Object.fromEntries(roster.map(({ position, _count }) => [position, _count._all])), {
+    Goleiro: 3, Zagueiro: 5, Lateral: 4, Volante: 3, Meia: 4, Atacante: 4,
+  });
+  const contractedRosters = await db.playerContract.groupBy({
+    by: ['clubId'], where: { saveId: save.id, closedOn: null }, _count: { _all: true },
+  });
+  assert.equal(contractedRosters.length, 18);
+  assert.ok(contractedRosters.every(({ _count }) => _count._all === 23));
   const advance = (day, key = randomUUID()) => turns.advance(owner, save.id, key, {
     expectedDate: day.currentDate, expectedRevision: day.revision,
   });
@@ -91,14 +104,15 @@ test('processa a liga, preserva o save e confirma cada avanço uma única vez', 
   const closing = await advance(day);
   assert.equal(closing.currentDate, '2027-02-01');
   assert.equal(closing.matches.length, 0);
-  assert.equal(closing.payrollCents, '9600000');
-  assert.equal(BigInt(closing.cashCents), BigInt(day.cashCents) - 9_600_000n);
+  assert.equal(closing.payrollCents, '13694400');
+  assert.equal(BigInt(closing.cashCents), BigInt(day.cashCents) - 13_694_400n);
   day = closing;
   while (day.currentDate < '2027-02-14') day = await advance(day);
   const [league] = await saves.leagues(owner, save.id);
   assert.ok(league.standings.every(({ played }) => played === 6));
   assert.ok(league.fixtures.every(({ score }) => score !== null));
-  assert.equal(await db.matchResult.count(beforeRound), 12);
+  assert.equal(await db.matchResult.count({ where: { saveId: save.id, editionId: openingLeague.id } }), 12);
+  assert.equal(await db.matchResult.count(beforeRound), 36);
   assert.equal(await db.ledgerEntry.count({ where: { saveId: save.id, source: { startsWith: 'payroll:' } } }), 1);
   assert.equal(await db.ledgerEntry.count({ where: { saveId: save.id, source: { startsWith: 'gate:' } } }), 3);
   assert.equal((await saves.dashboard(other, isolated.id)).currentDate, isolated.currentDate);

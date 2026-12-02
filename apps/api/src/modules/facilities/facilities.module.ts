@@ -4,6 +4,7 @@ import { apiError } from '../../errors';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../persistence/prisma.service';
 import { dateKey } from '../../persistence/save-access';
+import { academyFacilityKind } from '../club/academy';
 import { addDays } from '../competitions/league';
 import type { EventsService } from '../events/events.module';
 import { FinanceService } from '../finance/application/finance.service';
@@ -23,6 +24,10 @@ function projectQuote({ kind, level }: { kind: string; level: number }) {
     effect: `+${stadiumSeatsPerLevel.toLocaleString('pt-BR')} lugares no estádio, com potencial de maior bilheteria.` };
   if (kind === trainingKind) return { targetLevel: level + 1, costCents: (12_000_000n + BigInt(level) * 4_000_000n).toString(),
     durationDays: 5, effect: '+2 pontos na força da equipe usada na simulação.' };
+  if (kind === academyFacilityKind && level < 4) return { targetLevel: level + 1,
+    costCents: (5_000_000n + BigInt(level) * 1_500_000n).toString(), durationDays: 6,
+    effect: level < 3 ? '+1 ponto de técnica e físico por mês e +1 atleta por captação.'
+      : '+1 ponto de técnica e físico por mês.' };
   return null;
 }
 

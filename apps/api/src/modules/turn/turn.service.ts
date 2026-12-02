@@ -5,12 +5,17 @@ import { PrismaService } from '../../persistence/prisma.service';
 import { currentDate, dateKey, managedClub, SaveAccess } from '../../persistence/save-access';
 import { CalendarService } from '../calendar/calendar.module';
 import { ClubService } from '../club/club.module';
+import { PlayerContracts } from '../club/player-contracts';
+import { AcademyService } from '../club/academy';
 import { CompetitionsService } from '../competitions/competitions.module';
 import { addDays } from '../competitions/league';
+import { competitionNames } from '../competitions/regulations';
 import { EventsService } from '../events/events.module';
 import { FacilitiesService } from '../facilities/facilities.module';
 import { FinanceService } from '../finance/application/finance.service';
+import { CommercialService } from '../finance/application/commercial';
 import { MarketService } from '../market/market.module';
+import { LoansService } from '../market/loans';
 import { StakeholdersService } from '../stakeholders/stakeholders.module';
 import { savedTurn, type AdvanceTurnDto, type TurnSummaryDto } from './turn.dto';
 
@@ -27,6 +32,10 @@ export class TurnService {
     private readonly finance: FinanceService,
     private readonly stakeholders: StakeholdersService,
     private readonly market: MarketService,
+    private readonly loans: LoansService,
+    private readonly contracts: PlayerContracts,
+    private readonly academy: AcademyService,
+    private readonly commercial: CommercialService,
   ) {}
 
   advance(ownerId: string, saveId: string, requestId: string, command: AdvanceTurnDto): Promise<TurnSummaryDto> {
@@ -53,10 +62,36 @@ export class TurnService {
       const clubId = managedClub(save).id;
       await this.finance.settleDay(tx, saveId, gameDate);
       const payrollCents = await this.finance.payMonthlyPayroll(tx, saveId, clubId, gameDate);
-      const activityNotes = [...await this.market.processDay(tx, saveId, clubId, gameDate), ...await this.facilities.processDay(tx, saveId, gameDate)];
+      const opening = await this.competitions.prepareSeason(tx, save, clubId, gameDate);
+      const activityNotes: Parameters<EventsService['recordDay']>[3] = [];
+      if (opening) {
+        await this.finance.openSeason(tx, saveId, clubId);
+        await this.finance.recordDivisionRights(tx, saveId, clubId, gameDate, opening.division);
+        const division = opening.division ? competitionNames[opening.division] : 'a nova temporada';
+        const movement = opening.movement === 'promoted' ? `O clube subiu para ${division}.`
+          : opening.movement === 'relegated' ? `O clube caiu para ${division}.` : 'O clube permaneceu na mesma divisão.';
+        const cups = opening.qualifications.map((kind) => competitionNames[kind]);
+        activityNotes.push({ type: 'league.season-opened', title: `Temporada ${opening.year}`,
+          message: `A nova temporada começou. ${movement}${cups.length ? ` Classificação confirmada para ${cups.join(' e ')}.` : ''}`, priority: 1 });
+      }
+      activityNotes.push(
+        ...await this.loans.processDay(tx, saveId, gameDate),
+        ...await this.market.processDay(tx, saveId, clubId, gameDate),
+        ...await this.facilities.processDay(tx, saveId, gameDate),
+        ...await this.contracts.processDay(tx, saveId, clubId, gameDate),
+        ...await this.academy.processDay(tx, saveId, clubId, save.seed, gameDate),
+        ...await this.commercial.processDay(tx, saveId, clubId, gameDate),
+      );
+      await this.finance.recordMaintenance(tx, saveId, clubId, gameDate);
       const reserveDeposit = await this.finance.processReserveDeposit(tx, saveId, clubId, gameDate);
-      const { strengths } = await this.club.turnInputs(tx, saveId);
-      const { matches, position, targetPosition, seasonFinished } = await this.competitions.playDay(tx, save, clubId, gameDate, strengths);
+      const { matches, playedMatches, position, targetPosition, seasonFinished, cupTitles } = await this.competitions.playDay(
+        tx, save, clubId, gameDate, async () => (await this.club.turnInputs(tx, saveId)).strengths,
+      );
+      await this.loans.recordMatches(tx, saveId, gameDate, playedMatches);
+      for (const kind of cupTitles) {
+        await this.finance.recordCupPrize(tx, saveId, clubId, gameDate, kind);
+        activityNotes.push({ type: 'league.cup-title', title: `Título da ${competitionNames[kind]}`, message: 'O clube venceu a final e recebeu a premiação.' });
+      }
       const commitments = await this.calendar.completeDay(tx, saveId, gameDate);
       const homeMatches = matches.filter(({ home }) => home.id === clubId);
       const gateCents = homeMatches.length ? await this.matchdayGate(tx, saveId, clubId, gameDate, homeMatches) : '0';
@@ -69,9 +104,12 @@ export class TurnService {
         ...(activityNotes.length ? { activities: activityNotes.map(({ message }) => message) } : {}),
       };
       const clubMatch = matches.find(({ home, away }) => home.id === clubId || away.id === clubId);
+      const news = await this.stakeholders.financialNews(tx, saveId, clubId, BigInt(balances.cashCents) - BigInt(balances.heldCashCents), BigInt(payrollCents));
       if ((clubMatch?.score || seasonFinished) && position !== null && targetPosition !== null) {
-        const margin = clubMatch?.score ?
-          (clubMatch.score.homeGoals - clubMatch.score.awayGoals) * (clubMatch.home.id === clubId ? 1 : -1) : 0;
+        const score = clubMatch?.score;
+        const margin = score?.shootoutWinnerId ? (score.shootoutWinnerId === clubId ? 1 : -1)
+          : score ? (score.homeGoals - score.awayGoals) * (clubMatch.home.id === clubId ? 1 : -1) : 0;
+        if (score) news.push(...await this.stakeholders.matchdayNews(tx, saveId, clubId, margin, clubMatch.phase));
         const meetsGoal = position <= targetPosition;
         const boardChange = (meetsGoal ? 1 : -1) * (seasonFinished ? 4 : 1);
         summary.reaction = {
@@ -80,7 +118,7 @@ export class TurnService {
         };
       }
 
-      await this.events.recordDay(tx, saveId, gameDate, [...activityNotes, ...this.dayNotes(summary)]);
+      await this.events.recordDay(tx, saveId, gameDate, [...activityNotes, ...this.dayNotes(summary), ...news]);
       await tx.gameClock.update({ where: { saveId }, data: { currentDate: gameDate } });
       await tx.gameSave.update({ where: { id: saveId }, data: { revision } });
       await tx.turnAdvance.create({ data: {
@@ -117,10 +155,11 @@ export class TurnService {
         `O caixa ficou abaixo do depósito para “${reserveDeposit.objective}”. A próxima tentativa será no mês seguinte.`,
       priority: reserveDeposit.deposited ? 0 : 2,
     });
-    for (const { home, away, score, round } of matches) {
+    for (const { home, away, score, round, phase } of matches) {
       if (score) notes.push({
-        type: 'league.result', title: `Resultado da rodada ${round}`,
-        message: `${home.name} ${score.homeGoals} × ${score.awayGoals} ${away.name}`,
+        type: 'league.result', title: phase ?? `Resultado da rodada ${round}`,
+        message: `${home.name} ${score.homeGoals} × ${score.awayGoals} ${away.name}${score.shootoutWinnerId
+          ? ` · ${score.shootoutWinnerId === home.id ? home.name : away.name} venceu nos pênaltis` : ''}`,
       });
     }
     if (payrollCents !== '0') notes.push({

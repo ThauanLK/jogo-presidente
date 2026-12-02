@@ -3,20 +3,23 @@ import type { Market } from '@jogo/api-client';
 import Link from 'next/link';
 import { gameDate, money } from '@/lib/format';
 import { ManagementAction } from './management-action';
+import { DecisionForm } from './decision-form';
 
 const statusLabels: Record<Market['offers'][number]['status'], string> = {
   countered: 'Contraproposta', agreed: 'Agendada', completed: 'Concluída', rejected: 'Recusada pelo clube',
   expired: 'Vencida', withdrawn: 'Recusada pela presidência',
 };
+const ratings = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
 
-export function MarketManagement({ saveId, market }: { saveId: string; market: Market }) {
+export function MarketManagement({ saveId, market, search }: { saveId: string; market: Market; search: string }) {
   const { revision, windowOpen, closesOn, nextOpening, delegatedLimitCents, transferBudgetCents, purchaseLimitCents,
-    effectiveDelegatedLimitCents, players, offers } = market;
+    effectiveDelegatedLimitCents, players, offers, loans, page, pageCount } = market;
   const action = { saveId, revision, action: 'market' as const };
   const groups = [
-    { title: 'Jogadores para observar', players: players.filter(({ ownPlayer }) => !ownPlayer) },
-    { title: 'Jogadores do clube', players: players.filter(({ ownPlayer }) => ownPlayer) },
+    { title: 'Jogadores para observar', players: players.filter(({ ownPlayer }) => !ownPlayer), prospects: true },
+    { title: 'Jogadores do clube', players: players.filter(({ ownPlayer }) => ownPlayer), prospects: false },
   ];
+  const pageLink = (number: number) => `?${new URLSearchParams({ q: search, pagina: String(number) })}#jogadores`;
   return (
     <>
       <section className="panel stack">
@@ -45,8 +48,15 @@ export function MarketManagement({ saveId, market }: { saveId: string; market: M
         </div>
       </section>
       {groups.map((group) => (
-        <section className="panel stack" key={group.title}>
+        <section className="panel stack" key={group.title} id={group.prospects ? 'jogadores' : undefined}>
           <h2>{group.title}</h2>
+          {group.prospects && <form className="flex flex-wrap items-end gap-3" method="get">
+            <label className="field">Buscar por nome, clube ou posição
+              <input type="search" name="q" defaultValue={search} maxLength={80} />
+            </label>
+            <button type="submit" className="primary-button">Buscar</button>
+            {search && <Link className="text-link" href={`/saves/${encodeURIComponent(saveId)}/mercado#jogadores`}>Limpar busca</Link>}
+          </form>}
           {group.players.length ? <ul className="divide-y divide-border">
             {group.players.map((player) => (
               <li key={player.id} className="grid gap-2 py-3 first:pt-0 last:pb-0">
@@ -57,24 +67,59 @@ export function MarketManagement({ saveId, market }: { saveId: string; market: M
                 {player.skill !== null && player.marketValueCents && player.monthlyWageCents && (
                   <p className="muted text-sm">Força {player.skill}/100 · Avaliação {money(player.marketValueCents)} · {money(player.monthlyWageCents)} por mês</p>
                 )}
-                {player.scouting === 'unseen' && (
+                {player.scouting === 'unseen' && !player.onLoan && (
                   <ManagementAction key={`${player.id}:${revision}`} {...action} requestId={randomUUID()} choice="scout" entityId={player.id} label="Solicitar observação" />
                 )}
                 {player.scouting === 'pending' && player.readyOn && (
                   <p className="muted">Relatório previsto para <time dateTime={player.readyOn}>{gameDate(player.readyOn)}</time>.</p>
                 )}
                 {player.inNegotiation && <p className="muted">Negociação em andamento.</p>}
-                {player.scouting === 'ready' && windowOpen && !player.inNegotiation && (
+                {player.onLoan && <p className="muted">Empréstimo em andamento.</p>}
+                {player.scouting === 'ready' && windowOpen && !player.inNegotiation && !player.onLoan && (
                   <ManagementAction key={`${player.id}:${revision}`} {...action} requestId={randomUUID()}
                     choice={player.ownPlayer ? 'sell' : 'buy'} entityId={player.id} label={player.ownPlayer ? 'Propor venda' : 'Propor compra'}
                     amountLabel="Valor da proposta" suggestedCents={player.marketValueCents ?? undefined}
                     maxAmountCents={player.ownPlayer ? undefined : purchaseLimitCents} />
                 )}
+                {windowOpen && player.loanOptions.length > 0 && <details className="mt-2">
+                  <summary className="cursor-pointer font-medium">{player.ownPlayer ? 'Emprestar jogador' : 'Contratar por empréstimo'}</summary>
+                  <div className="mt-2">
+                    <DecisionForm key={`loan:${player.id}:${revision}`} {...action} requestId={randomUUID()}
+                      entityId={player.id} choiceLabel="Prazo e taxa" submitLabel="Confirmar empréstimo"
+                      options={player.loanOptions.map(({ duration, feeCents }) => ({ id: `loan-${duration}`, label: `${duration} dias · ${money(feeCents)}` }))} />
+                  </div>
+                </details>}
               </li>
             ))}
           </ul> : <p className="muted">Nenhum jogador nesta lista.</p>}
+          {group.prospects && pageCount > 1 && <nav className="flex flex-wrap items-center gap-4" aria-label="Páginas de jogadores">
+            {page > 1 && <Link className="text-link" href={pageLink(page - 1)}>Anterior</Link>}
+            <span className="muted">Página {page} de {pageCount}</span>
+            {page < pageCount && <Link className="text-link" href={pageLink(page + 1)}>Próxima</Link>}
+          </nav>}
         </section>
       ))}
+      <section className="panel stack">
+        <div>
+          <h2>Empréstimos</h2>
+          <p className="muted text-sm">O clube de origem mantém o contrato e os salários. O retorno ocorre na data prevista.</p>
+        </div>
+        {loans.length === 0 ? <p className="muted">Nenhum empréstimo registrado.</p> : <ul className="divide-y divide-border">
+          {loans.map((loan) => <li className="overview-row" key={loan.id}>
+            <div>
+              <strong>{loan.playerName}</strong>
+              <p className="muted text-sm">{loan.origin} → {loan.destination}</p>
+              <p className="muted text-sm">{gameDate(loan.startsOn)} · {loan.returnedOn
+                ? `Retornou em ${gameDate(loan.returnedOn)}` : `Retorno previsto para ${gameDate(loan.returnsOn)}`}</p>
+            </div>
+            <div>
+              <p>{loan.appearances} jogos · {loan.wins} vitórias · {loan.draws} empates</p>
+              <p className="muted text-sm">Taxa de {money(loan.feeCents)}{loan.averageRating !== null
+                && ` · Nota média ${ratings.format(loan.averageRating)}/10`}</p>
+            </div>
+          </li>)}
+        </ul>}
+      </section>
       <section className="panel stack">
         <h2>Propostas e transferências</h2>
         {offers.length ? <ul className="divide-y divide-border">

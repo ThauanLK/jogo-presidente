@@ -4,13 +4,14 @@ import { gameDate } from '@/lib/format';
 export function MatchList({ matches }: { matches: Fixture[] }) {
   return (
     <ul className="divide-y divide-border">
-      {matches.map(({ id, gameDate: date, home, away, round, score }) => (
+      {matches.map(({ id, gameDate: date, home, away, round, phase, score }) => (
         <li key={id} className="overview-row">
           <div>
             <p className={home.isManaged || away.isManaged ? 'font-semibold' : undefined}>
               {home.name} {score ? `${score.homeGoals} × ${score.awayGoals}` : '×'} {away.name}
             </p>
-            <p className="muted text-sm">Rodada {round} · <time dateTime={date}>{gameDate(date)}</time></p>
+            <p className="muted text-sm">{phase ?? `Rodada ${round}`} · <time dateTime={date}>{gameDate(date)}</time></p>
+            {score?.shootoutWinnerId && <p className="muted text-sm">{score.shootoutWinnerId === home.id ? home.name : away.name} venceu nos pênaltis.</p>}
           </div>
           <span className="muted text-sm">{score ? 'Encerrada' : 'Agendada'}</span>
         </li>
@@ -20,6 +21,25 @@ export function MatchList({ matches }: { matches: Fixture[] }) {
 }
 
 export function LeagueTable({ league }: { league: League }) {
+  const rules: Partial<Record<League['kind'], string>> = {
+    league: 'O último cai para a Série B. Os dois primeiros vão à Copa Nacional e à Continental. O terceiro e o quarto vão à Copa Atlântica.',
+    'second-division': 'O campeão sobe e o último cai para a Série C. Os dois primeiros vão à Copa Nacional. O campeão também vai ao Desafio Intercontinental.',
+    'third-division': 'O campeão sobe para a Série B e se classifica para o Desafio Intercontinental.',
+  };
+  const cup = !rules[league.kind];
+  if (cup) {
+    return (
+      <section className="panel stack">
+        <div>
+          <h2>{league.name}</h2>
+          <p className="muted text-sm">Temporada {league.season} · Semifinais e final em jogo único</p>
+        </div>
+        <p className="text-sm">Classificados · {league.participants.map(({ name }) => name).join(', ')}</p>
+        {league.champion && <p><strong>Campeão</strong> · {league.champion.name}</p>}
+        <MatchList matches={league.fixtures} />
+      </section>
+    );
+  }
   return (
     <>
       <section className="panel stack">
@@ -47,7 +67,8 @@ export function LeagueTable({ league }: { league: League }) {
             </tbody>
           </table>
         </div>
-        <p className="muted text-sm">Desempate por saldo de gols e gols marcados.</p>
+        <p className="muted text-sm">Desempate por saldo de gols, gols marcados e ordem alfabética.</p>
+        <p className="muted text-sm">{rules[league.kind]}</p>
       </section>
       <section className="panel stack">
         <h2>Partidas</h2>

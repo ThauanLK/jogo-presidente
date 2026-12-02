@@ -13,12 +13,13 @@ function classify(type: string): { category: MessageCategory; priority: number }
   }
   if (type.startsWith('finance.') || ['presidency.reserve', 'presidency.budget'].includes(type)) return { category: 'financial', priority: 0 };
   if (type === 'presidency.coach') return { category: 'hiring', priority: 1 };
+  if (type === 'presidency.contract' || type.startsWith('contracts.')) return { category: 'hiring', priority: 0 };
   if (type === 'presidency.market' || type.startsWith('market.')) return { category: 'hiring', priority: 0 };
   if (type === 'presidency.facility' || type.startsWith('facility.')) return { category: 'financial', priority: 0 };
   if (type === 'league.result' || type.startsWith('press.')) return { category: 'press', priority: 0 };
   if (type.startsWith('injuries.')) return { category: 'injuries', priority: 1 };
-  if (type.startsWith('academy.')) return { category: 'academy', priority: 0 };
-  if (type.startsWith('sponsors.')) return { category: 'sponsors', priority: 0 };
+  if (type.startsWith('academy.') || type === 'presidency.academy') return { category: 'academy', priority: 0 };
+  if (type.startsWith('sponsors.') || type === 'presidency.sponsor') return { category: 'sponsors', priority: 0 };
   return { category: 'board', priority: Number(type === 'league.objective') };
 }
 

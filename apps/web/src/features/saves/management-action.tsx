@@ -1,11 +1,12 @@
 'use client';
 
 import { useId, useState } from 'react';
+import type { PresidentialCommand } from '@jogo/api-client';
 import { money } from '@/lib/format';
 import { DecisionSubmission } from './decision-form';
 
 export function ManagementAction({ saveId, revision, requestId, action, choice, entityId, label, amountLabel, suggestedCents, maxAmountCents, disabled }: {
-  saveId: string; revision: number; requestId: string; action: 'market' | 'facility'; choice: string; entityId?: string;
+  saveId: string; revision: number; requestId: string; action: PresidentialCommand['action']; choice: string; entityId?: string;
   label: string; amountLabel?: string; suggestedCents?: string; maxAmountCents?: string; disabled?: boolean;
 }) {
   const errorId = useId();

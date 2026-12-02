@@ -20,6 +20,7 @@ interface DecisionFormProps extends Omit<DecisionSubmissionProps, 'fields' | 'ch
   options: { id: string; label: string }[];
   choiceLabel: string;
   eventId?: string;
+  entityId?: string;
 }
 
 export function cents(input: string): string {
@@ -70,9 +71,9 @@ export function DecisionSubmission({ saveId, revision, requestId, action, submit
   );
 }
 
-export function DecisionForm({ options, choiceLabel, eventId, ...props }: DecisionFormProps) {
+export function DecisionForm({ options, choiceLabel, eventId, entityId, ...props }: DecisionFormProps) {
   return (
-    <DecisionSubmission {...props} fields={(form) => ({ choice: String(form.get('choice') ?? ''), eventId })}>
+    <DecisionSubmission {...props} fields={(form) => ({ choice: String(form.get('choice') ?? ''), eventId, entityId })}>
       <label className="field">
         {choiceLabel}
         <select name="choice" required defaultValue="">

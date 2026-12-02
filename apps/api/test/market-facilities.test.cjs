@@ -145,7 +145,7 @@ test('fecha negócios e obras com alçadas, caixa projetado e liquidação no av
   day = await advance(delivered);
   assert.equal(day.payrollCents, '0');
   const firstMatch = await db.matchResult.findFirstOrThrow({ where: { saveId: save.id, homeClubId: club.id } });
-  assert.equal(firstMatch.homeStrength, 70);
+  assert.equal(firstMatch.homeStrength, 67);
   day = await advance(day);
   assert.equal(await facilities.stadiumCapacity(db, save.id, club.id), 10_500n);
   const expandedStadium = (await facilities.view(db, save.id, club.id, day.revision)).facilities.find(({ id }) => id === stadium.id);

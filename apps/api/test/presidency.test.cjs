@@ -133,7 +133,7 @@ test('gestão contextual preserva a reserva, o orçamento, as mensagens e as dec
   assert.equal(afterRound.fanSupport, beforeRound.fanSupport + fanChange);
   assert.equal(afterRound.boardConfidence, beforeRound.boardConfidence + boardChange);
   const match = await db.matchResult.findFirstOrThrow({ where: { saveId: save.id, homeClubId: homeClub.id } });
-  assert.equal(match.homeStrength, 76);
+  assert.equal(match.homeStrength, 66);
   await assert.rejects(decide(round.revision, 'objective', '3'), status(422));
   await assert.rejects(decide(round.revision, 'reserve', 'withdraw', { amountCents: '1', purpose: 'Viagem' }, roundKey), status(409));
 
@@ -146,8 +146,8 @@ test('gestão contextual preserva a reserva, o orçamento, as mensagens e as dec
   const monthKey = randomUUID();
   const monthly = await advance(day, monthKey);
   assert.deepEqual(monthly.reserveDeposit, { objective: purpose, amountCents: '7250000', deposited: true });
-  assert.equal(monthly.payrollCents, '11400000');
-  assert.equal(BigInt(monthly.cashCents), BigInt(day.cashCents) - 7_250_000n - 11_400_000n);
+  assert.equal(monthly.payrollCents, '15494400');
+  assert.equal(BigInt(monthly.cashCents), BigInt(day.cashCents) - 7_250_000n - 15_494_400n);
   assert.deepEqual(await advance(day, monthKey), monthly);
   assert.equal(await db.ledgerEntry.count({ where: { saveId: save.id, source: { startsWith: 'reserve:monthly:2027-02-01' } } }), 2);
   assert.equal((await read()).reserve.nextDeposit, '2027-03-01');
@@ -205,6 +205,6 @@ test('gestão contextual preserva a reserva, o orçamento, as mensagens e as dec
   assert.ok(lastPage.entries.some(({ description, date }) => description === 'Saldo de abertura' && date === save.currentDate));
   assert.ok(entries.every(({ date }, index) => index === 0 || entries[index - 1].date >= date));
   assert.equal(entries.filter(({ description }) => description === 'Crédito para o orçamento').length, 1);
-  assert.equal(entries.find(({ description }) => description === 'Folha salarial mensal').amountCents, '-11400000');
+  assert.equal(entries.find(({ description }) => description === 'Folha salarial mensal').amountCents, '-15494400');
   assert.equal(entries.reduce((sum, { amountCents }) => sum + BigInt(amountCents), 0n), 9_250_000n);
 });

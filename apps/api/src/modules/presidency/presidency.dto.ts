@@ -4,7 +4,7 @@ import { IsIn, IsInt, IsObject, IsString, IsUUID, Length, Matches, Max, Min, Val
 import type { Prisma } from '../../generated/prisma/client';
 import { budgetCategories } from '../finance/domain/budget';
 
-const decisions = ['budget', 'reserve', 'coach', 'objective', 'event', 'market', 'facility'] as const;
+const decisions = ['budget', 'reserve', 'coach', 'objective', 'event', 'market', 'facility', 'contract', 'academy', 'sponsor', 'membership'] as const;
 
 class BudgetPercentagesDto {
   @ApiProperty({ minimum: 0, maximum: 100 }) @IsInt() @Min(0) @Max(100) football!: number;
@@ -58,7 +58,7 @@ export class PresidentialCommandDto {
   @IsUUID('4')
   eventId?: string;
 
-  @ApiPropertyOptional({ format: 'uuid', description: 'Jogador, proposta ou instalação alvo da ação.' })
+  @ApiPropertyOptional({ format: 'uuid', description: 'Atleta, proposta ou instalação alvo da ação.' })
   @ValidateIf((_command, value) => value !== undefined)
   @IsUUID('4')
   entityId?: string;

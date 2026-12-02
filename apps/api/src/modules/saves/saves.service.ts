@@ -41,8 +41,8 @@ export class SavesService {
 
   async create(ownerId: string, name: string): Promise<SaveSummaryDto> {
     return this.db.$transaction(async (tx) => {
-      const { id } = await tx.gameSave.create({ data: { ownerId, name, seed: randomUUID() }, select: { id: true } });
-      await createInitialScenario(tx, id);
+      const { id, seed } = await tx.gameSave.create({ data: { ownerId, name, seed: randomUUID() }, select: { id: true, seed: true } });
+      await createInitialScenario(tx, id, seed);
       return toSummary(await this.access.get(ownerId, id, tx));
     });
   }
@@ -75,10 +75,18 @@ export class SavesService {
     }, { isolationLevel: 'RepeatableRead' });
   }
 
-  async leagues(ownerId: string, saveId: string) {
+  async competitionSeasons(ownerId: string, saveId: string) {
+    return this.db.$transaction(async (tx) => {
+      await this.access.get(ownerId, saveId, tx);
+      const rows = await tx.competitionEdition.groupBy({ by: ['season'], where: { saveId }, orderBy: { season: 'desc' } });
+      return rows.map(({ season }) => season);
+    }, { isolationLevel: 'RepeatableRead' });
+  }
+
+  async leagues(ownerId: string, saveId: string, season?: number) {
     return this.db.$transaction(async (tx) => {
       const save = await this.access.get(ownerId, saveId, tx);
-      return this.competitions.leagues(tx, saveId, managedClub(save).id);
+      return this.competitions.leagues(tx, saveId, managedClub(save).id, true, season);
     }, { isolationLevel: 'RepeatableRead' });
   }
 }

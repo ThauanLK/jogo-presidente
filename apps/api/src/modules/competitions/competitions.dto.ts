@@ -1,4 +1,5 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { competitionKinds, type CompetitionKind } from './regulations';
 
 class LeagueClubDto {
   @ApiProperty({ format: 'uuid' })
@@ -17,6 +18,9 @@ class ScoreDto {
 
   @ApiProperty()
   awayGoals!: number;
+
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
+  shootoutWinnerId?: string | null;
 }
 
 export class FixtureDto {
@@ -25,6 +29,9 @@ export class FixtureDto {
 
   @ApiProperty()
   round!: number;
+
+  @ApiPropertyOptional({ enum: ['Semifinal', 'Final'] })
+  phase?: 'Semifinal' | 'Final';
 
   @ApiProperty({ format: 'date' })
   gameDate!: string;
@@ -80,6 +87,15 @@ export class LeagueDto {
 
   @ApiProperty()
   season!: number;
+
+  @ApiProperty({ enum: competitionKinds })
+  kind!: CompetitionKind;
+
+  @ApiProperty({ type: LeagueClubDto, isArray: true })
+  participants!: LeagueClubDto[];
+
+  @ApiProperty({ type: LeagueClubDto, nullable: true })
+  champion!: LeagueClubDto | null;
 
   @ApiProperty({ type: LeagueStandingDto, isArray: true })
   standings!: LeagueStandingDto[];

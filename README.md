@@ -85,11 +85,11 @@ O comando usa `APP_ORIGIN` de `apps/web/.env.local` e busca os valores ausentes 
 
 ## Jogar a alfa
 
-Abra um jogo salvo e clique em **Avançar dia** em **Visão geral** ou **Calendário**. Cada clique processa um dia. A primeira rodada da Liga Regional acontece em 10 de janeiro de 2027. A liga tem quatro clubes e seis rodadas, com jogos de ida e volta.
+Abra um jogo salvo e clique em **Avançar dia** em **Visão geral** ou **Calendário**. Para atravessar intervalos sem jogos, use **Avançar 30 dias**. A primeira rodada da Liga Regional acontece em 10 de janeiro de 2027. Cada divisão tem quatro clubes e seis rodadas, com jogos de ida e volta.
 
 **Competições** mostra a classificação e os placares. O **Calendário** lista os jogos do time principal. A **Caixa de Entrada** reúne as mensagens do clube, com filtros por categoria e prioridade. O contador do menu diminui ao abrir uma mensagem. **Finanças** registra a bilheteria em cada jogo em casa e paga a folha do mês anterior no dia 1. A **Visão geral** mostra o resumo do último dia processado.
 
-Em desenvolvimento local, rode `npm run db:deploy -w @jogo/api` antes de abrir a alfa. A migração acrescenta a liga aos jogos já existentes. A temporada jogável termina na sexta rodada.
+Em desenvolvimento local, rode `npm run db:deploy -w @jogo/api` antes de abrir a alfa. As migrações preservam os saves, os resultados e o extrato existentes.
 
 ### Decisões presidenciais
 
@@ -108,6 +108,37 @@ Em **Mercado**, solicite um relatório para conhecer a força, o salário e a av
 Em **Instalações**, abra as áreas do plano do estádio para consultar as intervenções e aprovar uma etapa de cada vez, em qualquer ordem. Cada aprovação compromete a verba de Operações daquela etapa. Na entrega ocorre o pagamento e os novos lugares entram em uso. O estádio sobe de nível após a entrega das sete áreas. A opção de aprovar o pacote completo aparece antes da primeira aprovação do ciclo. A ampliação do CT melhora a força usada nas partidas. A **Caixa de Entrada** comunica os relatórios, acordos e entregas.
 
 Em **Finanças**, abra **Ver extrato do caixa** para conferir as entradas e saídas já registradas, por data. A **Projeção de caixa** mostra as transferências e obras confirmadas por data, o saldo projetado e o caixa livre após descontar despesas já assumidas. A migração da etapa 4 inclui jogadores dos clubes adversários nos saves anteriores.
+
+### Progressão da carreira
+
+A temporada encerra em 31 de dezembro e a próxima começa em 1 de janeiro. O campeão da Série B sobe e o último da primeira divisão cai. O campeão da Série C sobe e o último da Série B cai. Os dois primeiros da primeira divisão e da Série B se classificam para a Copa Nacional. Os dois primeiros da primeira divisão vão à Copa Continental, e o terceiro e o quarto vão à Copa Atlântica. Os campeões das Séries B e C vão ao Desafio Intercontinental. As três copas internacionais recebem dois convidados cada. Todas as copas têm semifinal e final em jogo único, com pênaltis em caso de empate. Em **Competições**, selecione o ano para consultar tabelas e resultados anteriores.
+
+Em **Clube → Elenco e contratos**, revise os vínculos dos jogadores. O cenário começa com 23 profissionais por clube, além dos atletas em formação. A migração preenche as vagas dos saves anteriores por posição e preserva os jogadores e contratos existentes. A renovação manual abre nos 60 dias antes do vencimento. Na expiração, o jogo aplica a renovação automática quando ela estiver ativa ou libera o atleta e mantém seu histórico. O elenco mantém os vínculos vigentes na virada.
+
+As **Categorias de base** recebem uma turma por semestre. Os atletas evoluem em técnica e físico, e seus jogos, gols, assistências e evolução ficam registrados por ano. Amplie o **CT da Base** em **Instalações** para acelerar o desenvolvimento e ampliar a captação. A promoção ao profissional exige força 55 e pelo menos dois jogos na base. O atleta mantém o perfil, os atributos e as estatísticas após a promoção.
+
+Em **Finanças → Patrocínio e sócio-torcedor**, negocie, assine e renove o patrocínio do clube e escolha um plano para os sócios. Os repasses, as mensalidades e os custos do programa são lançados no dia 1 de cada mês. A virada renova as verbas de Transferências e Operações e conserva os compromissos em aberto. Caixa, reserva, dívida e extrato seguem com o clube.
+
+### Expansão do modo carreira
+
+O cenário expandido tem 18 clubes e 414 profissionais no início. Nos saves antigos, os novos clubes entram no primeiro avanço com a migração aplicada. As novas copas usam a classificação da temporada anterior.
+
+No **Mercado**, busque atletas por nome, clube ou posição. Durante a janela, empreste jogadores ou contrate por empréstimo por 30, 60 ou 90 dias. A taxa é de 5% da avaliação a cada 30 dias. O clube de origem paga os salários e mantém o vínculo, e o jogador retorna na data combinada. A seção **Empréstimos** mostra partidas, resultados, nota média e histórico.
+
+Imprensa e patrocinadores reagem aos resultados, à situação de caixa e às decisões presidenciais relevantes. A reputação comercial influencia a negociação de patrocínios. A partir da primeira virada, o clube recebe uma cota de transmissão conforme a divisão. A partir de 2028, o extrato registra a manutenção mensal das instalações. **Balanço da temporada**, em Finanças, mostra as receitas e despesas do clube. Transferências internas da reserva, crédito orçamentário e saldo inicial ficam no extrato.
+
+### Métricas e recuperação de saves
+
+`GET /api/v1/metrics` exige um token JWT válido da API. O retorno informa memória residente, tempo em execução, erros, latência média, maior latência e limite superior do p95 por rota. Um p95 nulo indica que a medida ultrapassou a faixa de 5 segundos. As métricas são agregadas por processo. O teste de duas temporadas informa a mediana e o p95 dos avanços com o cenário expandido.
+
+Com o serviço `db` ativo, rode os comandos na raiz do projeto. O backup inclui as contas, todos os saves e as migrações. A restauração cria um banco novo na mesma instância PostgreSQL.
+
+```bash
+bash scripts/saves-backup.sh backup presidencia.dump
+bash scripts/saves-backup.sh restore presidencia.dump presidencia_recuperado
+```
+
+Para abrir a cópia em desenvolvimento, aponte a parte do nome do banco em `DATABASE_URL` para `presidencia_recuperado`, aplique as migrações pendentes e reinicie a API. O arquivo contém os dados das contas e deve ser guardado em local privado.
 
 ## Roadmap
 

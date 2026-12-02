@@ -4,6 +4,10 @@ import { apiError } from '../../errors';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../persistence/prisma.service';
 import { monthlyWage } from '../finance/domain/payroll';
+import { academyRole, AcademyService, promotionAppearances, promotionSkill } from './academy';
+import { PlayerContracts, startPlayerContract, yearEnd } from './player-contracts';
+import { dateKey } from '../../persistence/save-access';
+import { addDays } from '../competitions/league';
 
 const coachingRoles = ['Treinador', 'Treinadora'];
 
@@ -19,7 +23,7 @@ export class ClubService {
 
   async turnInputs(tx: Prisma.TransactionClient, saveId: string) {
     const [staff, training] = await Promise.all([
-      tx.person.findMany({ where: { saveId, active: true }, select: { clubId: true, role: true, skill: true } }),
+      tx.person.findMany({ where: { saveId, active: true, role: { not: academyRole } }, select: { clubId: true, role: true, skill: true } }),
       tx.facility.findMany({ where: { saveId, kind: 'Centro de treinamento profissional' }, select: { clubId: true, level: true } }),
     ]);
     const bonuses = new Map(training.map(({ clubId, level }) => [clubId, (level - 1) * 2]));
@@ -37,11 +41,52 @@ export class ClubService {
     };
   }
 
-  async transferPlayer(tx: Prisma.TransactionClient, saveId: string, playerId: string, from: string, to: string) {
+  async transferPlayer(tx: Prisma.TransactionClient, saveId: string, playerId: string, from: string, to: string, gameDate: Date) {
     const updated = await tx.person.updateMany({
-      where: { saveId, id: playerId, clubId: from, active: true, position: { not: null } }, data: { clubId: to, role: 'Jogador' },
+      where: { saveId, id: playerId, clubId: from, active: true, position: { not: null }, role: { not: academyRole } }, data: { clubId: to, role: 'Jogador' },
     });
     if (updated.count !== 1) throw apiError(409, 'PLAYER_CHANGED', 'O vínculo do jogador mudou desde a negociação.');
+    const { weeklyWageCents } = await tx.person.findUniqueOrThrow({ where: { id: playerId }, select: { weeklyWageCents: true } });
+    await tx.playerContract.updateMany({ where: { saveId, playerId, clubId: from, closedOn: null },
+      data: { closedOn: gameDate, endReason: 'transferred' } });
+    await startPlayerContract(tx, { saveId, playerId, clubId: to, startsOn: gameDate, endsOn: yearEnd(gameDate, 1), autoRenew: true, weeklyWageCents });
+  }
+
+  async career(tx: Prisma.TransactionClient, saveId: string, clubId: string, gameDate: Date) {
+    const players = await tx.person.findMany({
+      where: { saveId, position: { not: null }, OR: [{ clubId }, { contracts: { some: { clubId } } }] },
+      include: {
+        academyStats: { orderBy: { season: 'desc' } },
+        contracts: { include: { club: { select: { name: true } } }, orderBy: [{ startsOn: 'desc' }, { id: 'asc' }] },
+        loans: { where: { returnedOn: null }, take: 1, select: { destinationId: true, originId: true, returnsOn: true } },
+      },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+    return players.map((player) => {
+      const active = player.contracts.find(({ closedOn }) => !closedOn);
+      const current = active?.clubId === clubId ? active : undefined;
+      const loan = player.loans[0];
+      const inAcademy = player.role === academyRole;
+      const games = player.academyStats.reduce((total, stat) => total + stat.appearances, 0);
+      return {
+        id: player.id, name: player.name, position: player.position!, skill: player.skill, technique: player.technique, fitness: player.fitness,
+        status: inAcademy ? 'academy' : loan?.destinationId === clubId ? 'loaned-in' : loan?.originId === clubId ? 'loaned-out'
+          : current ? 'professional' : active ? 'transferred' : 'released',
+        loanReturnsOn: loan ? dateKey(loan.returnsOn) : null,
+        joinedOn: player.academyJoinedOn ? dateKey(player.academyJoinedOn) : null,
+        promotedOn: player.academyPromotedOn ? dateKey(player.academyPromotedOn) : null,
+        canPromote: inAcademy && player.skill >= promotionSkill && games >= promotionAppearances,
+        canRenew: Boolean(current && current.endsOn <= addDays(gameDate, 60) && current.endsOn >= gameDate),
+        contractId: current?.id ?? null,
+        contracts: player.contracts.map(({ id, club, startsOn, endsOn, closedOn, endReason, autoRenew, weeklyWageCents }) => ({
+          id, clubName: club.name, startsOn: dateKey(startsOn), endsOn: dateKey(endsOn), closedOn: closedOn ? dateKey(closedOn) : null,
+          endReason, autoRenew, monthlyWageCents: monthlyWage(weeklyWageCents).toString(),
+        })),
+        academyStats: player.academyStats.map(({ season, appearances, goals, assists, initialSkill, finalSkill, technique, fitness }) => ({
+          season, appearances, goals, assists, initialSkill, finalSkill, technique, fitness,
+        })),
+      } as const;
+    });
   }
 
   async currentCoach(db: Prisma.TransactionClient, saveId: string, clubId: string) {
@@ -62,12 +107,12 @@ export class ClubService {
   }
 
   async overview(saveId: string, clubId: string): Promise<OverviewItem[]> {
-    const staff = await this.db.person.findMany({ where: { saveId, clubId, active: true }, orderBy: { name: 'asc' } });
+    const staff = await this.db.person.findMany({ where: { saveId, clubId, active: true, role: { not: academyRole } }, orderBy: { name: 'asc' } });
     return staff.map(({ id, name, role, position, skill }) => ({
       id, label: name, detail: position ? `${position} · ${role}` : role, value: String(skill), valueKind: 'score',
     }));
   }
 }
 
-@Module({ providers: [ClubService], exports: [ClubService] })
+@Module({ providers: [ClubService, PlayerContracts, AcademyService], exports: [ClubService, PlayerContracts, AcademyService] })
 export class ClubModule {}
