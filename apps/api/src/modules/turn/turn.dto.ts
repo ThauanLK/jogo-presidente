@@ -29,6 +29,7 @@ class ReserveDepositDto {
 }
 
 export class TurnSummaryDto {
+  @ApiPropertyOptional() renewalAvailable?: boolean;
   @ApiProperty({ format: 'date' })
   previousDate!: string;
 

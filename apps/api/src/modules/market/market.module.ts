@@ -12,7 +12,7 @@ import { FinanceService } from '../finance/application/finance.service';
 import { monthlyWage } from '../finance/domain/payroll';
 import { FinanceModule } from '../finance/finance.module';
 import type { MarketDto, TransferStatus } from './market.dto';
-import { loanDurations, loanFee, LoansService } from './loans';
+import { loanDurations, loanReturnDate, loanFee, LoansService } from './loans';
 import { transferWindow } from './transfer-window';
 
 type Notes = Parameters<EventsService['recordDay']>[3];
@@ -29,10 +29,13 @@ export class MarketService {
   constructor(private readonly db: PrismaService, private readonly finance: FinanceService, private readonly club: ClubService) {}
 
   async view(tx: Prisma.TransactionClient, saveId: string, clubId: string, date: Date, revision: number,
-    filter?: { page: number; search: string }): Promise<MarketDto> {
+    filter?: { page: number; search: string; section?: string }): Promise<MarketDto> {
     const where = { saveId, clubId };
     const professionals = { saveId, active: true, position: { not: null }, role: { not: academyRole } };
-    const foreign = { ...professionals, clubId: { not: clubId } };
+    const foreign = { ...professionals, clubId: { not: clubId },
+      ...(filter?.section === 'observados' ? { reports: { some: where } } : filter?.section === 'compras'
+        ? { reports: { some: { ...where, observedOn: { not: null } } }, loans: { none: { returnedOn: null } }, offers: { none: { status: { in: openStatuses } } } } : {}),
+    };
     const match = filter?.search ? { contains: filter.search, mode: 'insensitive' as const } : undefined;
     const searched = match ? { ...foreign, OR: [{ name: match }, { position: match }, { club: { name: match } }] } : foreign;
     const include = {
@@ -72,7 +75,7 @@ export class MarketService {
         const onLoan = player.loans.length > 0;
         const term = player.contracts[0];
         const loanOptions = known && !onLoan && term && player.marketValueCents && !negotiating.has(player.id)
-          ? loanDurations.filter((duration) => addDays(date, duration) <= addDays(term.endsOn, 1))
+          ? loanDurations.filter((duration) => loanReturnDate(date, duration) <= addDays(term.endsOn, 1))
             .map((duration) => ({ duration, feeCents: loanFee(player.marketValueCents!, duration).toString() })) : [];
         return {
           id: player.id, name: player.name, clubName: player.club.name, position: player.position!, ownPlayer, inNegotiation: negotiating.has(player.id),

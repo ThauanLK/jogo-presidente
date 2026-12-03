@@ -82,6 +82,7 @@ export class PresidencyService {
     const extended = allocations !== undefined || command.percentage !== undefined || purpose !== undefined || entityId !== undefined;
     const extension = [allocations && budgetCategories.map((category) => allocations[category]), command.percentage, purpose];
     if (entityId !== undefined) extension.push(entityId);
+    if (command.terms) extension.push(JSON.stringify([command.terms.seasons, command.terms.monthlyWageCents, command.terms.signingBonusCents, command.terms.autoRenew]));
     const fingerprint = extended ? 'sha256:' + createHash('sha256').update(JSON.stringify([
       ...legacyFields, ...extension,
     ])).digest('hex') : JSON.stringify(legacyFields);
@@ -139,6 +140,7 @@ export class PresidencyService {
   }
 
   private async apply({ tx, saveId, clubId, gameDate, requestId }: DecisionContext, command: PresidentialCommandDto) {
+    if (command.terms && (command.action !== 'contract' || command.choice !== 'renew')) throw invalidDecision();
     if ((command.action === 'event') !== (command.eventId !== undefined)) throw invalidDecision();
     if (command.action !== 'budget' && command.allocations !== undefined) throw invalidDecision();
     if (!['market', 'facility', 'contract', 'academy'].includes(command.action) && command.entityId !== undefined) throw invalidDecision();
@@ -149,7 +151,10 @@ export class PresidencyService {
     switch (command.action) {
       case 'contract': {
         if (!command.entityId || !['renew', 'enable-renewal', 'disable-renewal'].includes(command.choice)) throw invalidDecision();
-        const message = await this.contracts.decide(tx, saveId, clubId, command.entityId, gameDate, command.choice);
+        const message = await this.contracts.decide(tx, saveId, clubId, command.entityId, gameDate, command.choice, command.terms);
+        if (command.terms && BigInt(command.terms.signingBonusCents) > 0n) {
+          await this.finance.spend(tx, saveId, clubId, gameDate, requestId, 'football', BigInt(command.terms.signingBonusCents), 'Luvas de renovação contratual');
+        }
         return { title: 'Contrato de atleta', message, fanChange: 0, boardChange: 0 };
       }
       case 'academy': {

@@ -6,7 +6,6 @@ import { useState, useTransition } from 'react';
 import { submitJson } from '@/lib/api/form';
 import { gameDate, money } from '@/lib/format';
 import { DecisionForm } from './decision-form';
-import { points } from './decision-impact';
 import { messageCategories } from './message-categories';
 
 export function InboxList({ saveId, revision, messages, requestIds }: {
@@ -62,7 +61,7 @@ export function InboxList({ saveId, revision, messages, requestIds }: {
                   <ul>
                     {decision.options.map((option) => <li className="overview-row" key={option.id}>
                       <strong>{option.label}</strong>
-                      <span className="muted text-sm">{money(option.costCents)} · Torcida {points(option.fanChange)} · Diretoria {points(option.boardChange)}</span>
+                      <span className="muted text-sm">{money(option.costCents)}</span>
                     </li>)}
                   </ul>
                   <DecisionForm key={`${id}:${revision}`} saveId={saveId} revision={revision} requestId={requestIds[id]}

@@ -32,8 +32,8 @@ export const getLeagues = (saveId: string, season?: number) =>
   readSaveData<League[]>(`/saves/${encodeURIComponent(saveId)}/competitions${season === undefined ? '' : `?season=${season}`}`);
 
 export const getPresidency = (saveId: string) => readSaveData<Presidency>(`/saves/${encodeURIComponent(saveId)}/presidency`);
-export const getMarket = (saveId: string, page: number, search: string) =>
-  readSaveData<Market>(`/saves/${encodeURIComponent(saveId)}/market?${new URLSearchParams({ page: String(page), q: search })}`);
+export const getMarket = (saveId: string, page: number, search: string, section: string) =>
+  readSaveData<Market>(`/saves/${encodeURIComponent(saveId)}/market?${new URLSearchParams({ page: String(page), q: search, section })}`);
 export const getCareerClub = (saveId: string) => readSaveData<CareerClub>(`/saves/${encodeURIComponent(saveId)}/career-club`);
 export const getCommercial = (saveId: string) => readSaveData<CommercialManagement>(`/saves/${encodeURIComponent(saveId)}/commercial`);
 export const getEconomy = (saveId: string) => readSaveData<Economy>(`/saves/${encodeURIComponent(saveId)}/economy`);

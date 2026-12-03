@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 
 class PlayerTermDto {
+  @ApiProperty() signingBonusCents!: string;
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() clubName!: string;
   @ApiProperty({ format: 'date' }) startsOn!: string;
@@ -23,6 +24,11 @@ class AcademySeasonDto {
 }
 
 class CareerPlayerDto {
+  @ApiProperty() age!: number;
+  @ApiProperty() potential!: number;
+  @ApiProperty() monthlyWageCents!: string;
+  @ApiProperty({ type: String, nullable: true }) marketValueCents!: string | null;
+  @ApiProperty() renewalPending!: boolean;
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() name!: string;
   @ApiProperty() position!: string;

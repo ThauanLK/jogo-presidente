@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsIn, IsInt, IsObject, IsString, IsUUID, Length, Matches, Max, Min, ValidateIf, ValidateNested } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsObject, IsString, IsUUID, Length, Matches, Max, Min, ValidateIf, ValidateNested } from 'class-validator';
 import type { Prisma } from '../../generated/prisma/client';
 import { budgetCategories } from '../finance/domain/budget';
 
@@ -13,7 +13,16 @@ class BudgetPercentagesDto {
   @ApiProperty({ minimum: 0, maximum: 100 }) @IsInt() @Min(0) @Max(100) reserve!: number;
 }
 
+export class RenewalTermsDto {
+  @ApiProperty() @IsInt() @Min(1) @Max(5) seasons!: number;
+  @ApiProperty() @IsString() @Matches(/^[1-9]\d{0,11}$/) monthlyWageCents!: string;
+  @ApiProperty() @IsString() @Matches(/^(0|[1-9]\d{0,11})$/) signingBonusCents!: string;
+  @ApiProperty() @IsBoolean() autoRenew!: boolean;
+}
+
 export class PresidentialCommandDto {
+  @ApiPropertyOptional({ type: RenewalTermsDto }) @ValidateIf((_command, value) => value !== undefined)
+  @IsObject() @ValidateNested() @Type(() => RenewalTermsDto) terms?: RenewalTermsDto;
   @ApiProperty({ minimum: 0, maximum: 2_147_483_646 })
   @IsInt()
   @Min(0)

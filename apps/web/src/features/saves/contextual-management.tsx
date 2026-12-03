@@ -3,7 +3,7 @@ import type { Presidency } from '@jogo/api-client';
 import { money } from '@/lib/format';
 import { BudgetEditor } from './budget-editor';
 import { DecisionForm } from './decision-form';
-import { DecisionHistory, objectiveLabel, objectiveStatus, points } from './decision-impact';
+import { DecisionHistory, objectiveLabel, objectiveStatus } from './decision-impact';
 import { ReserveEditor } from './reserve-editor';
 
 export function FinanceManagement({ saveId, state }: { saveId: string; state: Presidency }) {
@@ -31,7 +31,7 @@ export function CoachManagement({ saveId, state }: { saveId: string; state: Pres
             <li className="overview-row" key={candidate.id}>
               <div>
                 <strong>{candidate.name}</strong>
-                <p className="muted text-sm">Força {candidate.skill}/100 · Torcida {points(candidate.fanChange)} · Conselho {points(candidate.boardChange)}</p>
+                <p className="muted text-sm">Força {candidate.skill}/100</p>
               </div>
               <span className="muted text-sm">{money(candidate.feeCents)} de contratação · {money(candidate.monthlyWageCents)} por mês</span>
             </li>

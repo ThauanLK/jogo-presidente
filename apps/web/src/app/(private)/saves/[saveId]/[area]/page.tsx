@@ -17,7 +17,7 @@ import { gameDate, money } from '@/lib/format';
 
 type AreaPageProps = {
   params: Promise<{ saveId: string; area: string }>;
-  searchParams: Promise<{ pagina?: string | string[]; temporada?: string | string[]; q?: string | string[] }>;
+  searchParams: Promise<{ secao?: string | string[]; pagina?: string | string[]; temporada?: string | string[]; q?: string | string[] }>;
 };
 
 export async function generateMetadata({ params }: AreaPageProps) {
@@ -44,8 +44,10 @@ export default async function AreaPage({ params, searchParams }: AreaPageProps) 
     const { pagina, q } = await searchParams;
     const requestedPage = typeof pagina === 'string' ? Number(pagina) : 1;
     const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+    const rawSection = (await searchParams).secao;
+    const section = typeof rawSection === 'string' && ['observados','compras','transferencias','emprestimos','negociacoes'].includes(rawSection) ? rawSection : 'explorar';
     const search = typeof q === 'string' ? q.trim().slice(0, 80) : '';
-    return <><h1>{area.title}</h1><MarketManagement saveId={saveId} search={search} market={await getMarket(saveId, page, search)} /></>;
+    return <><h1>{area.title}</h1><MarketManagement saveId={saveId} search={search} section={section} market={await getMarket(saveId, page, search, section)} /></>;
   }
   if (slug === 'instalacoes') return <><h1>{area.title}</h1><FacilityManagement saveId={saveId} management={await getFacilities(saveId)} /></>;
   if (slug === 'financas') {
@@ -118,7 +120,9 @@ export default async function AreaPage({ params, searchParams }: AreaPageProps) 
         {save && <AdvanceDay key={`${save.id}:${save.revision}`} save={save} requestId={randomUUID()} />}
       </div>
       {presidency && slug === 'clube' && <CoachManagement saveId={saveId} state={presidency} />}
-      {career && <CareerClubPanel saveId={saveId} career={career} />}
+      {career && <CareerClubPanel saveId={saveId} career={career} actionKeys={Object.fromEntries(
+        career.players.map(({ id }) => [id, { renew: randomUUID(), toggle: randomUUID(), promote: randomUUID(), decline: randomUUID() }])
+      )} />}
       <div className="panel stack area-panel">
         {career && <h2>Comissão e direção</h2>}
         {overview.length === 0 ? <p className="muted">{area.empty}</p> : (

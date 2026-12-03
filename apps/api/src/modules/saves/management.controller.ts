@@ -48,16 +48,17 @@ export class ManagementController {
   @Get('market')
   @Header('Cache-Control', 'private, no-store')
   @ApiQuery({ name: 'page', type: Number, required: false })
+  @ApiQuery({ name: 'section', type: String, required: false })
   @ApiQuery({ name: 'q', type: String, required: false })
   @ApiOkResponse({ type: MarketDto })
   readMarket(@CurrentUser() ownerId: string, @Param('saveId', ParseUUIDPipe) saveId: string,
-    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page = 1, @Query('q') query?: string) {
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page = 1, @Query('q') query?: string, @Query('section') section?: string) {
     if (!Number.isSafeInteger(page) || page < 1 || (query !== undefined && typeof query !== 'string')) {
       throw apiError(400, 'INVALID_MARKET_FILTER', 'Revise os filtros do Mercado.');
     }
     return this.db.$transaction(async (tx) => {
       const save = await this.access.get(ownerId, saveId, tx);
-      return this.market.view(tx, saveId, managedClub(save).id, currentDate(save), save.revision, { page, search: query?.trim().slice(0, 80) ?? '' });
+      return this.market.view(tx, saveId, managedClub(save).id, currentDate(save), save.revision, { page, section, search: query?.trim().slice(0, 80) ?? '' });
     }, { isolationLevel: 'RepeatableRead' });
   }
 

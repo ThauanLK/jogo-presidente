@@ -453,6 +453,7 @@ export interface components {
             deposited: boolean;
         };
         TurnSummaryDto: {
+            renewalAvailable?: boolean;
             /** Format: date */
             previousDate: string;
             /** Format: date */
@@ -577,6 +578,7 @@ export interface components {
             readAt: string;
         };
         PlayerTermDto: {
+            signingBonusCents: string;
             /** Format: uuid */
             id: string;
             clubName: string;
@@ -601,6 +603,11 @@ export interface components {
             fitness: number;
         };
         CareerPlayerDto: {
+            age: number;
+            potential: number;
+            monthlyWageCents: string;
+            marketValueCents: string | null;
+            renewalPending: boolean;
             /** Format: uuid */
             id: string;
             name: string;
@@ -923,6 +930,12 @@ export interface components {
             budget: components["schemas"]["BudgetPlanDto"];
             reserve: components["schemas"]["ReservePlanDto"] | null;
         };
+        RenewalTermsDto: {
+            seasons: number;
+            monthlyWageCents: string;
+            signingBonusCents: string;
+            autoRenew: boolean;
+        };
         BudgetPercentagesDto: {
             football: number;
             operations: number;
@@ -930,6 +943,7 @@ export interface components {
             reserve: number;
         };
         PresidentialCommandDto: {
+            terms?: components["schemas"]["RenewalTermsDto"];
             expectedRevision: number;
             /** @enum {string} */
             action: "budget" | "reserve" | "coach" | "objective" | "event" | "market" | "facility" | "contract" | "academy" | "sponsor" | "membership";
@@ -1275,6 +1289,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
+                section?: string;
                 page?: number;
             };
             header?: never;

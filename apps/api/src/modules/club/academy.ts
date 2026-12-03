@@ -6,6 +6,7 @@ import { dateKey } from '../../persistence/save-access';
 import type { EventsService } from '../events/events.module';
 import { startPlayerContract, yearEnd } from './player-contracts';
 
+export const academyPotential = (id: string) => 82 + parseInt(id.slice(2, 4), 16) % 10;
 export const academyRole = 'Atleta da base';
 export const academyFacilityKind = 'Centro de treinamento da base';
 export const promotionSkill = 55;
@@ -49,8 +50,8 @@ export class AcademyService {
     const bonus = Math.min(3, level - 1);
     for (const player of athletes) {
       const sample = createHash('sha256').update(`${seed}:training:${player.id}:${dateKey(gameDate)}`).digest();
-      const technique = Math.min(82, (player.technique ?? player.skill) + 1 + sample[0] % 2 + bonus);
-      const fitness = Math.min(82, (player.fitness ?? player.skill) + 1 + sample[1] % 2 + bonus);
+      const technique = Math.min(academyPotential(player.id), (player.technique ?? player.skill) + 1 + sample[0] % 2 + bonus);
+      const fitness = Math.min(academyPotential(player.id), (player.fitness ?? player.skill) + 1 + sample[1] % 2 + bonus);
       const skill = Math.round((technique + fitness) / 2);
       const goals = sample[2] % (player.position === 'Atacante' ? 3 : 2);
       const assists = sample[3] % (player.position === 'Zagueiro' ? 2 : 3);

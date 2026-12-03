@@ -9,12 +9,19 @@ import type { EventsService } from '../events/events.module';
 import { FinanceService } from '../finance/application/finance.service';
 import { transferWindow } from './transfer-window';
 
-export const loanDurations = [30, 60, 90] as const;
+export const loanDurations = [30, 180, 365] as const;
 export type LoanDuration = typeof loanDurations[number];
+
+export function loanReturnDate(date: Date, duration: LoanDuration) {
+  if (duration === 365) return new Date(Date.UTC(date.getUTCFullYear() + 1, 0, 1));
+  const month = date.getUTCMonth() + (duration === 30 ? 1 : 6);
+  const lastDay = new Date(Date.UTC(date.getUTCFullYear(), month + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(date.getUTCFullYear(), month, Math.min(date.getUTCDate(), lastDay)));
+}
 
 export function loanFee(value: bigint, duration: LoanDuration) {
   // A taxa total é de 5% da avaliação por período de 30 dias.
-  return value * BigInt(duration / 30) / 20n || 1n;
+  return value * BigInt(duration === 365 ? 12 : duration / 30) / 20n || 1n;
 }
 
 @Injectable()
@@ -34,7 +41,7 @@ export class LoansService {
       throw apiError(409, 'LOAN_PLAYER_BUSY', 'O atleta já está emprestado ou tem uma negociação em andamento.');
     }
     const contract = player.contracts[0];
-    const returnsOn = addDays(gameDate, duration);
+    const returnsOn = loanReturnDate(gameDate, duration);
     if (!contract || contract.clubId !== player.clubId || returnsOn > addDays(contract.endsOn, 1)) {
       throw apiError(422, 'LOAN_OUTSIDE_CONTRACT', 'O empréstimo precisa terminar até o fim do vínculo atual.');
     }
@@ -56,7 +63,7 @@ export class LoansService {
       saveId, playerId, contractId: contract.id, originId: player.clubId, destinationId: receiver.id, startsOn: gameDate, returnsOn, feeCents: fee,
     } });
     await tx.person.update({ where: { saveId_id: { saveId, id: playerId } }, data: { clubId: receiver.id } });
-    return `${player.name} foi emprestado por ${duration} dias. O retorno está marcado para ${dateKey(returnsOn).split('-').reverse().join('/')}.`;
+    return `${player.name} foi emprestado ao ${receiver.id === clubId ? "seu clube" : "clube de destino"}. O retorno está marcado para ${dateKey(returnsOn).split('-').reverse().join('/')}.`;
   }
 
   async processDay(tx: Prisma.TransactionClient, saveId: string, gameDate: Date): Promise<Parameters<EventsService['recordDay']>[3]> {

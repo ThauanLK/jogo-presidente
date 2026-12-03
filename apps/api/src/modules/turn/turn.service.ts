@@ -101,6 +101,7 @@ export class TurnService {
         previousDate: dateKey(previousDate), currentDate: dateKey(gameDate), revision, matches, commitments, position,
         payrollCents, gateCents, cashCents: balances.cashCents,
         ...(reserveDeposit ? { reserveDeposit } : {}),
+        ...(activityNotes.some(note => note.type === 'contracts.renegotiation') ? { renewalAvailable: true } : {}),
         ...(activityNotes.length ? { activities: activityNotes.map(({ message }) => message) } : {}),
       };
       const clubMatch = matches.find(({ home, away }) => home.id === clubId || away.id === clubId);

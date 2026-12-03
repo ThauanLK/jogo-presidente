@@ -4,7 +4,7 @@ import { apiError } from '../../errors';
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../persistence/prisma.service';
 import { monthlyWage } from '../finance/domain/payroll';
-import { academyRole, AcademyService, promotionAppearances, promotionSkill } from './academy';
+import { academyPotential, academyRole, AcademyService, promotionAppearances, promotionSkill } from './academy';
 import { PlayerContracts, startPlayerContract, yearEnd } from './player-contracts';
 import { dateKey } from '../../persistence/save-access';
 import { addDays } from '../competitions/league';
@@ -69,6 +69,12 @@ export class ClubService {
       const inAcademy = player.role === academyRole;
       const games = player.academyStats.reduce((total, stat) => total + stat.appearances, 0);
       return {
+        age: gameDate.getUTCFullYear() - (player.academyJoinedOn?.getUTCFullYear() ?? 2027)
+          + (player.academyJoinedOn ? 15 + parseInt(player.id.slice(0,2),16) % 3 : 19 + parseInt(player.id.slice(0,2),16) % 15),
+        potential: player.academyJoinedOn ? academyPotential(player.id) : Math.min(99, player.skill + parseInt(player.id.slice(2,4),16) % 12),
+        monthlyWageCents: monthlyWage(player.weeklyWageCents).toString(),
+        marketValueCents: player.marketValueCents?.toString() ?? null,
+        renewalPending: Boolean(current?.autoRenew && current.renewalOfferedOn),
         id: player.id, name: player.name, position: player.position!, skill: player.skill, technique: player.technique, fitness: player.fitness,
         status: inAcademy ? 'academy' : loan?.destinationId === clubId ? 'loaned-in' : loan?.originId === clubId ? 'loaned-out'
           : current ? 'professional' : active ? 'transferred' : 'released',
@@ -78,9 +84,9 @@ export class ClubService {
         canPromote: inAcademy && player.skill >= promotionSkill && games >= promotionAppearances,
         canRenew: Boolean(current && current.endsOn <= addDays(gameDate, 60) && current.endsOn >= gameDate),
         contractId: current?.id ?? null,
-        contracts: player.contracts.map(({ id, club, startsOn, endsOn, closedOn, endReason, autoRenew, weeklyWageCents }) => ({
+        contracts: player.contracts.map(({ id, club, startsOn, endsOn, closedOn, endReason, autoRenew, signingBonusCents, weeklyWageCents }) => ({
           id, clubName: club.name, startsOn: dateKey(startsOn), endsOn: dateKey(endsOn), closedOn: closedOn ? dateKey(closedOn) : null,
-          endReason, autoRenew, monthlyWageCents: monthlyWage(weeklyWageCents).toString(),
+          endReason, autoRenew, signingBonusCents: signingBonusCents.toString(), monthlyWageCents: monthlyWage(weeklyWageCents).toString(),
         })),
         academyStats: player.academyStats.map(({ season, appearances, goals, assists, initialSkill, finalSkill, technique, fitness }) => ({
           season, appearances, goals, assists, initialSkill, finalSkill, technique, fitness,

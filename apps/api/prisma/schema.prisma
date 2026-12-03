@@ -125,6 +125,8 @@ model PlayerContract {
   endsOn    DateTime @db.Date
   closedOn  DateTime? @db.Date
   endReason String? @db.VarChar(16)
+  renewalOfferedOn DateTime? @db.Date
+  signingBonusCents BigInt @default(0)
   autoRenew Boolean @default(false)
   weeklyWageCents BigInt
   loans PlayerLoan[]

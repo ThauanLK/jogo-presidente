@@ -32,6 +32,11 @@ export function AdvanceDay({ save, requestId }: {
         if (days > 1) setProgress(`Dia ${index + 1} de ${days}`);
         const key = requestId.slice(0, -2) + (suffix ^ index).toString(16).padStart(2, '0');
         const result = await submitJson<TurnSummary>(endpoint, command, { 'Idempotency-Key': key });
+        if (result.renewalAvailable) {
+          router.push(`/saves/${encodeURIComponent(save.id)}/clube`);
+          router.refresh();
+          return;
+        }
         command = { expectedDate: result.currentDate, expectedRevision: result.revision };
       }
       refresh();
